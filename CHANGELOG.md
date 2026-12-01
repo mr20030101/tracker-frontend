@@ -14,6 +14,8 @@ each stretch of work by the date it shipped.
 
 ## Unreleased
 
+## 10.13.0 — 2026-12-01
+
 ### Added
 
 - **RST contributors can type in a task's time.** Adding or editing a task for someone on an RST team now has a **Time spent** field (hours and minutes) next to Density, Progress % and # of Frames. When you add a task, leave it blank to use the timer as before. When you edit one, it shows the task's current time; change it to replace the time. RST contributors can also set any time from a task's **Edit time**, not only lower it. Bootcamp contributors can still only lower their own time.
