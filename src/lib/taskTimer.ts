@@ -1,4 +1,5 @@
 import { supabase } from './api'
+import type { TeamProgram } from './teamFeatures'
 
 // Each task has a timer: it starts by itself when a contributor logs a task that's in progress,
 // they can start and pause it by hand, and it stops once the task is no longer in progress. The
@@ -41,17 +42,45 @@ export async function setTaskTimer(submissionId: number, running: boolean): Prom
   if (error) throw error
 }
 
-/** Sets the time on a task's timer. Leads and admins can set any time; a contributor can only lower their own. */
+/**
+ * Sets the time on a task's timer. Leads and admins can set any time; an RST contributor any time on
+ * their own tasks, and any other contributor can only lower their own.
+ */
 export async function setTaskTimerSeconds(submissionId: number, seconds: number): Promise<void> {
   const { error } = await supabase.rpc('set_task_timer_seconds', { p_submission_id: submissionId, p_seconds: seconds })
   if (error) throw error
 }
 
-/** How a viewer may correct a task's time, mirroring set_task_timer_seconds: the database has the final say. */
-export function timeEditMode(viewer: { id: string; role: string } | null | undefined, taskUserId: string | null): 'any' | 'lower' | undefined {
+/**
+ * How a viewer may correct a task's time, mirroring set_task_timer_seconds: the database has the
+ * final say. `viewerProgram` is the viewer's own team's: RST contributors enter their time by hand.
+ */
+export function timeEditMode(
+  viewer: { id: string; role: string } | null | undefined,
+  taskUserId: string | null,
+  viewerProgram?: TeamProgram | null,
+): 'any' | 'lower' | undefined {
   if (!viewer) return undefined
   if (viewer.role === 'admin') return 'any'
-  if (taskUserId && taskUserId === viewer.id) return 'lower'
+  if (taskUserId && taskUserId === viewer.id) return viewer.role === 'contributor' && viewerProgram === 'rst' ? 'any' : 'lower'
   if ((viewer.role === 'lead' || viewer.role === 'team_manager') && taskUserId) return 'any'
   return undefined
+}
+
+/** A time in seconds as the task form's hour and minute fields; zero reads as blank minutes and hours. */
+export function taskTimeFields(seconds: number): { time_hours: string; time_minutes: string } {
+  if (seconds <= 0) return { time_hours: '', time_minutes: '' }
+  return { time_hours: String(Math.floor(seconds / 3600)), time_minutes: String(Math.floor((seconds % 3600) / 60)) }
+}
+
+/**
+ * The seconds in the task form's hour and minute fields (blank is 0), or null when they aren't
+ * whole hours and minutes 0–59, or come to more than 24 hours (set_task_timer_seconds' limit).
+ */
+export function parseTaskTime(hours: string, minutes: string): number | null {
+  const h = hours.trim() === '' ? 0 : Number(hours)
+  const m = minutes.trim() === '' ? 0 : Number(minutes)
+  if (!Number.isInteger(h) || !Number.isInteger(m) || h < 0 || m < 0 || m > 59) return null
+  const seconds = h * 3600 + m * 60
+  return seconds > 86400 ? null : seconds
 }

@@ -22,7 +22,7 @@ function invalidateTasks(queryClient: ReturnType<typeof useQueryClient>) {
 /**
  * A task's timer: how long has been spent on it, with a start/pause button for someone who can
  * edit the task while it's in progress. `editTime` adds a way to correct the time: 'any' for a
- * lead or admin, 'lower' for a contributor on their own task. Anyone else just sees the time.
+ * lead or admin (and an RST contributor on their own task), 'lower' for any other contributor on their own. Anyone else just sees the time.
  */
 export function TaskTimer({ task, canControl, editTime }: { task: TimerTask; canControl: boolean; editTime?: 'any' | 'lower' }) {
   const queryClient = useQueryClient()

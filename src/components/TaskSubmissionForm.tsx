@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from 'react'
+import { useId, useRef, useState, type FormEvent } from 'react'
 import { Plus, Save, X } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, supabase } from '../lib/api'
@@ -8,9 +8,10 @@ import type { Project, Stage, SubmissionStatus, TaskDensity, TaskSubmission } fr
 import { assignedProjectIds, fetchAssignments } from '../lib/cbProjects'
 import { Modal } from './Modal'
 import { Select } from './Select'
-import { isNetworkError, queueSubmission } from '../lib/offlineQueue'
+import { isNetworkError, QUEUED_TIME_KEY, queueSubmission } from '../lib/offlineQueue'
 import { MANAGER_ROLES } from '../lib/roles'
 import { useTeamFeatures } from '../lib/teamFeatures'
+import { parseTaskTime, setTaskTimerSeconds, taskTimeFields, timerSeconds } from '../lib/taskTimer'
 
 
 const STAGE_OPTIONS: { value: Stage; label: string }[] = [
@@ -66,12 +67,25 @@ const emptyForm = {
   density: '' as TaskDensity | '',
   progress_pct: '',
   frames: '',
+  // Time spent, typed in by hand (RST): blank leaves the task's timer alone.
+  time_hours: '',
+  time_minutes: '',
 }
 
 // A whole number from a field, or null when it's blank.
 function wholeNumber(value: string): number | null {
   const n = Number.parseInt(value, 10)
   return value.trim() === '' || Number.isNaN(n) ? null : n
+}
+
+// A new task's time is set once the task exists. If that fails the task is still saved: say so,
+// so saving again (which only sets the time, see createdId) is the fix, not logging it twice.
+async function setTaskTimeAfterSave(id: number, seconds: number) {
+  try {
+    await setTaskTimerSeconds(id, seconds)
+  } catch (err) {
+    throw new Error(`The task was saved, but not its time: ${extractErrorMessage(err)} Save again to retry the time.`)
+  }
 }
 
 export function TaskSubmissionForm({ submission, onClose, onSaved }: Props) {
@@ -99,11 +113,18 @@ export function TaskSubmissionForm({ submission, onClose, onSaved }: Props) {
           density: submission.density ?? '',
           progress_pct: submission.progress_pct == null ? '' : String(submission.progress_pct),
           frames: submission.frames == null ? '' : String(submission.frames),
+          ...taskTimeFields(timerSeconds(submission)),
         }
       : { ...emptyForm, cb_email: isManager ? '' : (user?.email ?? '') },
   )
   const [error, setError] = useState<string | null>(null)
   const [projectMissing, setProjectMissing] = useState(false)
+  const [timeInvalid, setTimeInvalid] = useState(false)
+  // The time the form opened with, so saving an edit only touches the timer when it was changed
+  // (a running timer would otherwise be set back to when the form opened).
+  const [openedTime] = useState(() => `${form.time_hours}:${form.time_minutes}`)
+  // A new task that saved when its time didn't: saving again sets the time on it, not a second task.
+  const createdId = useRef<number | null>(null)
   const projectFieldId = useId()
 
   // Scope the Project choices to the target CB's assigned projects, from the ones their lead runs
@@ -165,7 +186,13 @@ export function TaskSubmissionForm({ submission, onClose, onSaved }: Props) {
   })()
 
   const mutation = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (manualSeconds: number | null) => {
+      const editingId = submission?.id ?? createdId.current
+      // Only the time is left to save on a task this form already created.
+      if (!submission && editingId) {
+        if (manualSeconds !== null) await setTaskTimeAfterSave(editingId, manualSeconds)
+        return
+      }
       let projectId = form.project_id ? Number(form.project_id) : null
 
       if (isAdmin && !projectId && form.new_project.trim()) {
@@ -193,6 +220,7 @@ export function TaskSubmissionForm({ submission, onClose, onSaved }: Props) {
 
       if (submission) {
         await api.patch(`/task-submissions/${submission.id}`, payload)
+        if (manualSeconds !== null) await setTaskTimerSeconds(submission.id, manualSeconds)
         return
       }
 
@@ -206,19 +234,22 @@ export function TaskSubmissionForm({ submission, onClose, onSaved }: Props) {
       const queueIt = () => {
         if (!user) return false
         try {
-          queueSubmission(user.id, newPayload)
+          queueSubmission(user.id, manualSeconds === null ? newPayload : { ...newPayload, [QUEUED_TIME_KEY]: manualSeconds })
           return true
         } catch {
           return false
         }
       }
       if (!navigator.onLine && queueIt()) return
+      let created: TaskSubmission
       try {
-        await api.post('/task-submissions', newPayload)
+        created = (await api.post<TaskSubmission>('/task-submissions', newPayload)).data
       } catch (err) {
         if (isNetworkError(err) && queueIt()) return
         throw err
       }
+      createdId.current = created.id
+      if (manualSeconds !== null) await setTaskTimeAfterSave(created.id, manualSeconds)
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['task-submissions'] })
@@ -248,8 +279,21 @@ export function TaskSubmissionForm({ submission, onClose, onSaved }: Props) {
       document.getElementById(projectFieldId)?.focus()
       return
     }
+    // The time is only sent when it's typed in on a new task, or changed on an existing one.
+    let manualSeconds: number | null = null
+    const timeChanged = submission ? `${form.time_hours}:${form.time_minutes}` !== openedTime : form.time_hours.trim() !== '' || form.time_minutes.trim() !== ''
+    if (isRst && timeChanged) {
+      manualSeconds = parseTaskTime(form.time_hours, form.time_minutes)
+      if (manualSeconds === null) {
+        setTimeInvalid(true)
+        setError('Enter the time spent as whole hours and minutes (0 to 59), up to 24 hours.')
+        document.getElementById(`${projectFieldId}-hours`)?.focus()
+        return
+      }
+    }
+    setTimeInvalid(false)
     setError(null)
-    mutation.mutate()
+    mutation.mutate(manualSeconds)
   }
 
   return (
@@ -391,6 +435,45 @@ export function TaskSubmissionForm({ submission, onClose, onSaved }: Props) {
                 />
               </div>
             </div>
+            <fieldset className="sm:col-span-2">
+              <legend className="mb-1 block text-sm font-medium text-gray-700">Time spent</legend>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <label className="flex items-center gap-1.5 text-sm text-gray-600">
+                  <input
+                    id={`${projectFieldId}-hours`}
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    max={24}
+                    step={1}
+                    placeholder="0"
+                    value={form.time_hours}
+                    onChange={(e) => setForm({ ...form, time_hours: e.target.value })}
+                    aria-invalid={timeInvalid || undefined}
+                    className={`w-20 rounded-lg border px-3 py-2 text-sm tabular-nums outline-none focus:border-accent ${timeInvalid ? 'border-status-danger-text' : 'border-gray-200'}`}
+                  />
+                  hr
+                </label>
+                <label className="flex items-center gap-1.5 text-sm text-gray-600">
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    max={59}
+                    step={1}
+                    placeholder="0"
+                    value={form.time_minutes}
+                    onChange={(e) => setForm({ ...form, time_minutes: e.target.value })}
+                    aria-invalid={timeInvalid || undefined}
+                    className={`w-20 rounded-lg border px-3 py-2 text-sm tabular-nums outline-none focus:border-accent ${timeInvalid ? 'border-status-danger-text' : 'border-gray-200'}`}
+                  />
+                  min
+                </label>
+                <span className="text-xs text-gray-400">
+                  {submission ? 'Replaces the time on the task’s timer.' : 'Leave blank to use the timer.'}
+                </span>
+              </div>
+            </fieldset>
           </>
         )}
 

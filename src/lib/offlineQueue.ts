@@ -1,4 +1,5 @@
 import { api } from './api'
+import { setTaskTimerSeconds } from './taskTimer'
 
 // Offline task logging: a new task submitted while the connection is down is saved on this device
 // and sent when it's back (OfflineQueueBanner runs the sending). Only new submissions are queued;
@@ -49,6 +50,10 @@ export function onQueueChange(listener: () => void): () => void {
   }
 }
 
+// A queued task's hand-entered time (RST's Time spent), in seconds. It isn't a column: it's set on
+// the task once it's sent, through set_task_timer_seconds like any other time change.
+export const QUEUED_TIME_KEY = 'manual_time_seconds'
+
 export function queueSubmission(userId: string, payload: Record<string, unknown>): void {
   const entry: QueuedSubmission = { id: crypto.randomUUID(), payload, queuedAt: new Date().toISOString(), lastError: null }
   // Write first and read back, so a storage failure surfaces here rather than losing the task quietly.
@@ -84,9 +89,12 @@ export function sendQueued(userId: string): Promise<number> {
     try {
       for (const entry of readQueue(userId)) {
         try {
-          await api.post('/task-submissions', entry.payload)
+          const { [QUEUED_TIME_KEY]: manualSeconds, ...row } = entry.payload
+          const created = (await api.post<{ id: number }>('/task-submissions', row)).data
           discardQueued(userId, entry.id)
           sent += 1
+          // The task is in either way; a time that doesn't go through can be set from its timer.
+          if (typeof manualSeconds === 'number') await setTaskTimerSeconds(created.id, manualSeconds).catch(() => {})
         } catch (error) {
           if (isNetworkError(error)) break
           const reason = error instanceof Error ? error.message : 'Could not send this task.'

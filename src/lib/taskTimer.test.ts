@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatTimer, isTimerRunning, timeEditMode, timerSeconds } from './taskTimer'
+import { formatTimer, isTimerRunning, parseTaskTime, taskTimeFields, timeEditMode, timerSeconds } from './taskTimer'
 
 describe('timerSeconds', () => {
   const start = '2026-10-24T01:00:00.000Z'
@@ -49,5 +49,34 @@ describe('timeEditMode', () => {
     expect(timeEditMode({ id: 'cb', role: 'contributor' }, 'cb')).toBe('lower')
     expect(timeEditMode({ id: 'cb', role: 'contributor' }, 'other')).toBeUndefined()
     expect(timeEditMode(null, 'cb')).toBeUndefined()
+  })
+  it('lets an RST contributor set any time on their own tasks only', () => {
+    expect(timeEditMode({ id: 'cb', role: 'contributor' }, 'cb', 'rst')).toBe('any')
+    expect(timeEditMode({ id: 'cb', role: 'contributor' }, 'cb', 'bootcamp')).toBe('lower')
+    expect(timeEditMode({ id: 'cb', role: 'contributor' }, 'other', 'rst')).toBeUndefined()
+    expect(timeEditMode(lead, 'lead', 'rst')).toBe('lower')
+  })
+})
+
+describe('parseTaskTime', () => {
+  it('reads hours and minutes, with a blank field as 0', () => {
+    expect(parseTaskTime('1', '15')).toBe(4500)
+    expect(parseTaskTime('', '45')).toBe(2700)
+    expect(parseTaskTime('2', '')).toBe(7200)
+    expect(parseTaskTime('24', '0')).toBe(86400)
+  })
+  it('refuses anything but whole hours and minutes 0 to 59, up to 24 hours', () => {
+    expect(parseTaskTime('1.5', '0')).toBeNull()
+    expect(parseTaskTime('-1', '0')).toBeNull()
+    expect(parseTaskTime('0', '60')).toBeNull()
+    expect(parseTaskTime('24', '1')).toBeNull()
+    expect(parseTaskTime('abc', '0')).toBeNull()
+  })
+})
+
+describe('taskTimeFields', () => {
+  it('splits seconds into the form fields, leaving no time blank', () => {
+    expect(taskTimeFields(4530)).toEqual({ time_hours: '1', time_minutes: '15' })
+    expect(taskTimeFields(0)).toEqual({ time_hours: '', time_minutes: '' })
   })
 })
