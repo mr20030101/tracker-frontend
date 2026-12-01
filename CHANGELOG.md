@@ -14,6 +14,12 @@ each stretch of work by the date it shipped.
 
 ## Unreleased
 
+## 10.12.2 — 2026-12-01
+
+### Fixed
+
+- **RST extensions and reclaims open the RST form.** When a lead files an extension or reclaim for someone on an RST team, **Open form** now opens the RST Task Extension Form, whatever project the task is on. Before, a task on a project like Outset Copywriter opened the Scale form. Octet Mind tasks still go on the TASK ISSUES form. If the task's project isn't one the RST form lists, pick it on the form.
+
 ## 10.12.1 — 2026-11-28
 
 ### Fixed
