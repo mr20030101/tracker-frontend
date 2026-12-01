@@ -986,7 +986,7 @@ export function ContributorWorkPanel({ email, contributorName, canEdit, showGrap
                         </div>
                       </td>
                       <td className="px-5 py-3">
-                        <TaskTimer task={row} canControl={canEdit} editTime={canEdit ? timeEditMode(currentUser, row.user_id) : undefined} />
+                        <TaskTimer task={row} canControl={canEdit} editTime={canEdit ? timeEditMode(currentUser, row.user_id, program) : undefined} />
                       </td>
                       {isRst && (
                         <td className="px-5 py-3">
