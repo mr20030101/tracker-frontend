@@ -2,6 +2,7 @@ import { supabase } from './api'
 import type { RequestStatus, Stage, TaskRequest } from '../types'
 import { sgMinutesSinceMidnight } from './week'
 import { attendanceTimeLabel } from './attendanceWindow'
+import type { TeamProgram } from './teamFeatures'
 
 // TaskRequest is a union (ExtensionTaskRequest | ReclaimTaskRequest | BadVideoTaskRequest) — an interface can't
 // `extends` a union (only object types/intersections), so this intersects instead. That still
@@ -363,12 +364,25 @@ export function buildExtensionRequestFormUrl(params: {
 //   Aloha OTS Tasking (RST), Aloha-OTS_Tasking  → the RST Task Extension Form (and Bad Video, see hasBadVideoForm)
 //   Octet Mind, octet-mind                      → the TASK ISSUES form
 //   Aloha OTS, Sweet Yam, others              → the Scale Reclaim / Extend form (and Bad Video)
+// and, when it's given, by the contributor's team: an RST team files everything but Octet Mind on
+// the RST form, whatever the project.
 export type TimeRequestForm = 'scale' | 'rst' | 'task_issues'
 
 const projectKey = (value: string | null | undefined) => (value ?? '').trim().toLowerCase().replace(/[\s_-]+/g, '')
 
-/** The form a task's extension or reclaim is filed on, from its project's code (or, without one, its name). */
-export function timeRequestFormFor(project: { name: string; code?: string | null } | null | undefined): TimeRequestForm {
+/**
+ * The form a task's extension or reclaim is filed on, from its project's code (or, without one, its
+ * name), and the contributor's team program when it's known.
+ */
+export function timeRequestFormFor(
+  project: { name: string; code?: string | null } | null | undefined,
+  teamProgram?: TeamProgram | null,
+): TimeRequestForm {
+  const form = projectTimeRequestForm(project)
+  return form === 'scale' && teamProgram === 'rst' ? 'rst' : form
+}
+
+function projectTimeRequestForm(project: { name: string; code?: string | null } | null | undefined): TimeRequestForm {
   const code = projectKey(project?.code)
   if (code === 'alohaotstasking') return 'rst'
   if (code === 'octetmind') return 'task_issues'

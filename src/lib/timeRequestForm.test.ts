@@ -28,6 +28,14 @@ describe('timeRequestFormFor', () => {
     expect(timeRequestFormFor({ name: 'Sweet Yam', code: 'sweet_yam' })).toBe('scale')
     expect(timeRequestFormFor(null)).toBe('scale')
   })
+
+  it('files an RST team’s requests on the RST form, except Octet Mind', () => {
+    expect(timeRequestFormFor({ name: 'Outset Copywriter', code: 'outset_copywriter' }, 'rst')).toBe('rst')
+    expect(timeRequestFormFor({ name: 'Aloha OTS', code: null }, 'rst')).toBe('rst')
+    expect(timeRequestFormFor(null, 'rst')).toBe('rst')
+    expect(timeRequestFormFor({ name: 'Octet Mind', code: 'octet-mind' }, 'rst')).toBe('task_issues')
+    expect(timeRequestFormFor({ name: 'Outset Copywriter', code: 'outset_copywriter' }, 'bootcamp')).toBe('scale')
+  })
 })
 
 describe('buildTaskIssuesFormUrl', () => {

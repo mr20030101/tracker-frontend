@@ -9,6 +9,7 @@ import {
   timeRequestFormFor,
   type TimeRequestForm,
 } from '../lib/taskRequests'
+import { useTeamFeatures } from '../lib/teamFeatures'
 import type { Stage } from '../types'
 import { Modal } from './Modal'
 
@@ -35,8 +36,9 @@ const inputClass = 'w-full rounded-lg border border-gray-200 px-3 py-2 text-sm o
 // "Reclaim / Extend" form, prefilled from the request and editable, so nothing is filed until
 // they've checked it. "Open form" opens the form with these and calls onFiled (which marks the
 // request approved). The edits only go on the form; the request itself keeps what was sent.
-// The task's project picks the form (timeRequestFormFor): the RST and TASK ISSUES forms take
-// different details, so only the ones the chosen form uses are shown.
+// The task's project and the contributor's team pick the form (timeRequestFormFor): an RST team's
+// go on the RST form. The RST and TASK ISSUES forms take different details, so only the ones the
+// chosen form uses are shown.
 export function FileTimeRequestModal({
   initial,
   cbUserId,
@@ -44,20 +46,22 @@ export function FileTimeRequestModal({
   onClose,
 }: {
   initial: TimeRequestFormFields
-  /** The contributor the request is for: their lead goes on the Scale form. */
+  /** The contributor the request is for: their team picks the form, and their lead goes on the Scale form. */
   cbUserId: string | null
   onFiled: () => void
   onClose: () => void
 }) {
   const [fields, setFields] = useState(initial)
-  const form = timeRequestFormFor({ name: fields.projectName ?? '', code: fields.projectCode })
+  const team = useTeamFeatures(cbUserId)
+  const form = timeRequestFormFor({ name: fields.projectName ?? '', code: fields.projectCode }, team.loaded ? team.program : null)
   const lead = useQuery({
     queryKey: ['cb-lead-name', cbUserId],
     queryFn: () => fetchCbLeadName(cbUserId!),
     enabled: !!cbUserId && form === 'scale',
     staleTime: 5 * 60_000,
   })
-  const ready = form !== 'scale' || !cbUserId || !lead.isPending
+  // The form isn't settled until the team has loaded (an RST team's switch to the RST form).
+  const ready = !cbUserId || (team.loaded && (form !== 'scale' || !lead.isPending))
   const set = <K extends keyof TimeRequestFormFields>(key: K, value: TimeRequestFormFields[K]) => setFields((prev) => ({ ...prev, [key]: value }))
   const text = (value: string) => (value.trim() === '' ? null : value)
 
