@@ -6,10 +6,11 @@ import { Link } from 'react-router-dom'
 import { Ban, ExternalLink, Eye, Filter, Pencil, Plus, RotateCcw, RotateCw, Trash2, Undo2, X } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../lib/auth'
+import { useTeamFeatures } from '../lib/teamFeatures'
 import { errorMessage } from '../lib/api'
 import {
   buildBadVideoRequestFormUrl,
-  timeRequestFormFor,
+  selfFiledRequestForm,
   deleteTaskRequestsBulk,
   editTaskRequest,
   fetchTaskRequestsPage,
@@ -34,7 +35,7 @@ import { Detail } from '../components/Detail'
 import { Modal } from '../components/Modal'
 import { FileTimeRequestModal, type TimeRequestFormFields } from '../components/FileTimeRequestModal'
 import { TimeRequestReasonModal, type TimeRequestMode } from '../components/TimeRequestReasonModal'
-import { SelfFileTaskIssueModal } from '../components/SelfFileTaskIssueModal'
+import { SelfFileRequestModal } from '../components/SelfFileRequestModal'
 import type { RequestStatus, RequestType } from '../types'
 import { contributorPath } from '../lib/urlRef'
 import { useNow } from '../lib/useNow'
@@ -85,6 +86,11 @@ export function Requests() {
   const [filingRequest, setFilingRequest] = useState<{ request: TaskRequestWithContext; fields: TimeRequestFormFields } | null>(null)
   // The requester's own extension/reclaim they're editing (pending) or resending (denied).
   const [revisingRequest, setRevisingRequest] = useState<{ request: TimeRequest; mode: Extract<TimeRequestMode, 'edit' | 'resend'> } | null>(null)
+  // A requester resends their own, so it's their team that decides whether they file it themselves.
+  const myTeam = useTeamFeatures(user?.id)
+  const resendSelfFiledForm = revisingRequest
+    ? selfFiledRequestForm(revisingRequest.request.task_submission?.project, myTeam.loaded ? myTeam.program : null)
+    : null
 
   // One page at a time from the server, filtered there; the tab counts are count-only queries.
   const [page, setPage] = useState(1)
@@ -714,12 +720,14 @@ export function Requests() {
         />
       )}
 
-      {revisingRequest && revisingRequest.mode === 'resend' && timeRequestFormFor(revisingRequest.request.task_submission?.project) === 'task_issues' ? (
-        // Octet Mind: resending means filing it yourself on TASK ISSUES.
-        <SelfFileTaskIssueModal
+      {revisingRequest && revisingRequest.mode === 'resend' && resendSelfFiledForm ? (
+        // Octet Mind and RST: resending means filing it yourself on the open form.
+        <SelfFileRequestModal
+          form={resendSelfFiledForm}
           submissionId={revisingRequest.request.task_submission_id}
           taskId={revisingRequest.request.task_submission?.task_id ?? null}
           cbEmail={revisingRequest.request.task_submission?.cb_email ?? null}
+          projectName={revisingRequest.request.task_submission?.project?.name ?? null}
           remotasksId={user?.remotasks_id ?? null}
           type={revisingRequest.request.type}
           mode="resend"

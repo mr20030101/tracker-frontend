@@ -40,6 +40,9 @@ profile.
   request and opens the form in a new tab with your details filled in, at any time of day. Pick
   the reason category there and submit it. Octet Mind tasks also get **Unclaim**, which fills the
   form's issue as **Other: Unclaim**.
+  An **RST team's** extensions and reclaims are filed by you too, on the RST Task Extension Form:
+  Send records the request and opens the form with your email, the task ID, the reason and the
+  project filled in, at any time of day. Check it there and submit it.
 
 Nothing is sent to Remotasks, and nothing on its pages is read or changed: the floating button
 only reads the page's address, for the task ID. The extension only talks to the tracker.

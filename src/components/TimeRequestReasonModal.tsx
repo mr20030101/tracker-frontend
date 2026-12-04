@@ -43,7 +43,7 @@ export function TimeRequestReasonModal({
   error,
   onSubmit,
   onClose,
-  selfFile = false,
+  selfFileFormName,
 }: {
   type: SelfFileRequestType
   taskId: string | null
@@ -53,10 +53,11 @@ export function TimeRequestReasonModal({
   error: unknown
   onSubmit: (reason: string) => void
   onClose: () => void
-  /** The contributor files it themselves on the TASK ISSUES form next (Octet Mind), not their lead. */
-  selfFile?: boolean
+  /** The open form the contributor files it on themselves next (Octet Mind, RST), not their lead. */
+  selfFileFormName?: string
 }) {
   const [reason, setReason] = useState(initialReason)
+  const selfFile = Boolean(selfFileFormName)
   const labels = TIME_REQUEST_LABELS[type]
   const title = mode === 'edit' ? `Edit ${labels.noun} request` : mode === 'resend' ? `Resend ${labels.noun} request?` : labels.title
 
@@ -65,7 +66,7 @@ export function TimeRequestReasonModal({
       <div className="flex flex-col gap-4">
         <p className="text-sm text-gray-600">
           {selfFile
-            ? <>You file this {labels.noun} yourself on the TASK ISSUES form. Next, the form opens in a new tab with your details and this reason filled in.</>
+            ? <>You file this {labels.noun} yourself on the {selfFileFormName}. Next, the form opens in a new tab with your details and this reason filled in.</>
             : mode === 'edit'
             ? 'Your lead sees the new reason straight away. It stays pending.'
             : mode === 'resend'
