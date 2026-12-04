@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildTaskIssuesFormUrl, timeRequestFormFor } from './taskRequests'
+import { buildTaskIssuesFormUrl, selfFiledRequestForm, timeRequestFormFor } from './taskRequests'
 
 describe('timeRequestFormFor', () => {
   it('picks the form from the project code', () => {
@@ -35,6 +35,28 @@ describe('timeRequestFormFor', () => {
     expect(timeRequestFormFor(null, 'rst')).toBe('rst')
     expect(timeRequestFormFor({ name: 'Octet Mind', code: 'octet-mind' }, 'rst')).toBe('task_issues')
     expect(timeRequestFormFor({ name: 'Outset Copywriter', code: 'outset_copywriter' }, 'bootcamp')).toBe('scale')
+  })
+})
+
+describe('selfFiledRequestForm', () => {
+  it('lets an RST team file its own on the RST form, whatever the project', () => {
+    expect(selfFiledRequestForm({ name: 'Outset Copywriter', code: 'outset_copywriter' }, 'rst')).toBe('rst')
+    expect(selfFiledRequestForm({ name: 'Aloha OTS', code: null }, 'rst')).toBe('rst')
+    expect(selfFiledRequestForm(null, 'rst')).toBe('rst')
+  })
+
+  it('keeps Octet Mind on TASK ISSUES, for any team', () => {
+    expect(selfFiledRequestForm({ name: 'Octet Mind', code: 'octet-mind' }, 'rst')).toBe('task_issues')
+    expect(selfFiledRequestForm({ name: 'Octet Mind', code: 'octet-mind' }, 'bootcamp')).toBe('task_issues')
+  })
+
+  it('files Aloha OTS Tasking (RST) on the RST form even before the team is known', () => {
+    expect(selfFiledRequestForm({ name: 'Aloha OTS Tasking (RST)', code: 'Aloha-OTS_Tasking' }, null)).toBe('rst')
+  })
+
+  it('sends a Bootcamp team’s Scale projects to the lead', () => {
+    expect(selfFiledRequestForm({ name: 'Sweet Yam', code: 'sweet_yam' }, 'bootcamp')).toBeNull()
+    expect(selfFiledRequestForm({ name: 'Aloha OTS', code: null }, null)).toBeNull()
   })
 })
 

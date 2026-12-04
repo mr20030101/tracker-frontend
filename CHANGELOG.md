@@ -14,6 +14,10 @@ each stretch of work by the date it shipped.
 
 ## Unreleased
 
+### Changed
+
+- **RST contributors file their own extensions and reclaims.** On an RST team, **Request extension** or **Request reclaim** no longer waits for your lead. After you give a reason, the RST Task Extension Form opens in a new tab with your email, the task ID, the reason and the project filled in. Check it there and submit it. The request shows in the Tracker as filed, so your lead sees it but doesn't have to act on it. It works at any time of day, not only during your lead's shift. Requests already pending with your lead stay with your lead. The browser extension does the same from version 1.12.0: update it from its **Update available** banner. Octet Mind tasks still go on the TASK ISSUES form, and Unclaim is still for Octet Mind only.
+
 ## 10.13.0 — 2026-12-01
 
 ### Added

@@ -6,8 +6,8 @@ import {
   buildRstExtensionFormUrl,
   buildTaskIssuesFormUrl,
   fetchCbLeadName,
+  TIME_REQUEST_FORM_NAMES as FORM_NAMES,
   timeRequestFormFor,
-  type TimeRequestForm,
 } from '../lib/taskRequests'
 import { useTeamFeatures } from '../lib/teamFeatures'
 import type { Stage } from '../types'
@@ -22,12 +22,6 @@ export interface TimeRequestFormFields {
   projectName: string | null
   projectCode: string | null
   reason: string | null
-}
-
-const FORM_NAMES: Record<TimeRequestForm, string> = {
-  scale: 'Scale form',
-  rst: 'RST extension form',
-  task_issues: 'TASK ISSUES form',
 }
 
 const inputClass = 'w-full rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:border-accent'

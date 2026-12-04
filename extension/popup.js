@@ -5,8 +5,8 @@ const REQUEST_STATUS = {
   denied: { label: 'Denied', tone: 'danger' },
 }
 const REQUEST_HELP = {
-  extension: 'More time on a task before it’s marked expired. Octet Mind: you file it yourself on the TASK ISSUES form, which opens next.',
-  reclaim: 'Get a task back that was taken or expired. Octet Mind: you file it yourself on the TASK ISSUES form, which opens next.',
+  extension: 'More time on a task before it’s marked expired. Octet Mind and RST: you file it yourself on the open form, which opens next.',
+  reclaim: 'Get a task back that was taken or expired. Octet Mind and RST: you file it yourself on the open form, which opens next.',
   unclaim: 'Release an Octet Mind task from your queue. You file it yourself on the TASK ISSUES form, which opens next.',
 }
 const REQUEST_LABELS = { extension: 'Extension', reclaim: 'Reclaim', unclaim: 'Unclaim' }
@@ -204,10 +204,10 @@ function renderRequestType() {
 
 // Unclaim is Octet Mind only. Shown from sign-in when you're tagged with Octet Mind; once a task
 // is looked up, its own project decides.
-let taskSelfFiles
+let taskCanUnclaim
 
 function renderUnclaim() {
-  const show = taskSelfFiles ?? Boolean(state?.canUnclaim)
+  const show = taskCanUnclaim ?? Boolean(state?.canUnclaim)
   $('request-unclaim').hidden = !show
   if (!show && checkedValue('request-type') === 'unclaim') {
     document.querySelector('input[name="request-type"][value="extension"]').checked = true
@@ -228,8 +228,8 @@ async function renderRequests() {
   }
   // A slower earlier load mustn't overwrite the list for the ID now in the box.
   if (taskId !== requestTaskId()) return
-  const { requests, note, selfFiles } = result
-  taskSelfFiles = selfFiles
+  const { requests, note, canUnclaim } = result
+  taskCanUnclaim = canUnclaim
   renderUnclaim()
   if (requests.length === 0) {
     const li = document.createElement('li')
@@ -374,9 +374,12 @@ $('request').addEventListener('submit', (event) => {
     if (!taskId) throw new Error('Paste the task ID to request for.')
     const result = await call({ type: 'send-request', taskId, requestType: checkedValue('request-type'), reason: $('request-reason').value })
     $('request-reason').value = ''
-    $('request-sent').textContent = result?.selfFiled
-      ? 'Recorded. The TASK ISSUES form opened in a new tab: pick the reason category there and submit it.'
-      : 'Request sent to your lead.'
+    $('request-sent').textContent =
+      result?.selfFiled === 'rst'
+        ? 'Recorded. The RST extension form opened in a new tab: check it there and submit it.'
+        : result?.selfFiled
+          ? 'Recorded. The TASK ISSUES form opened in a new tab: pick the reason category there and submit it.'
+          : 'Request sent to your lead.'
     $('request-sent').hidden = false
   })
 })

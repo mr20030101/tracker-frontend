@@ -34,7 +34,8 @@ import { remotasksDiffViewerUrl } from '../lib/remotasks'
 import {
   buildBadVideoRequestFormUrl,
   hasBadVideoForm,
-  timeRequestFormFor,
+  selfFiledRequestForm,
+  type SelfFiledForm,
   editTaskRequest,
   reopenTaskRequest,
   requestExtension,
@@ -63,7 +64,7 @@ import { BulkImportModal } from './BulkImportModal'
 import { useAppSwitches } from '../lib/appSettings'
 import { BadVideoReportModal } from './BadVideoReportModal'
 import { FileTimeRequestModal, type TimeRequestFormFields } from './FileTimeRequestModal'
-import { SelfFileTaskIssueModal } from './SelfFileTaskIssueModal'
+import { SelfFileRequestModal } from './SelfFileRequestModal'
 import { TIME_REQUEST_LABELS, TimeRequestReasonModal, type SelfFileRequestType, type TimeRequestMode, type TimeRequestType } from './TimeRequestReasonModal'
 import { alertDialog, confirmDialog } from '../lib/dialog'
 import { WORKING_DAYS } from '../lib/quotas'
@@ -117,8 +118,10 @@ export function ContributorWorkPanel({ email, contributorName, canEdit, showGrap
   const bulkImportEnabled = useAppSwitches().bulk_import
   // The reason form a contributor is filling in: a new request, a resend after a denial, or an edit
   // of a pending one (`request` is the earlier/pending one for the last two).
-  // An Octet Mind task's extension, reclaim or unclaim the contributor is filing themselves (TASK ISSUES).
+  // A request the contributor is filing themselves on an open form: an Octet Mind task's extension,
+  // reclaim or unclaim (TASK ISSUES), or an RST team's extension or reclaim (the RST form).
   const [selfFiling, setSelfFiling] = useState<{
+    form: SelfFiledForm
     submission: TaskSubmission
     type: SelfFileRequestType
     mode: TimeRequestMode
@@ -163,7 +166,7 @@ export function ContributorWorkPanel({ email, contributorName, canEdit, showGrap
     placeholderData: (previous) => previous,
   })
   // The CTS Form and column only for a team that still sends its tasks to CTS.
-  const { ctsEnabled, ctsTrainer, program } = useTeamFeatures(data?.user?.id)
+  const { ctsEnabled, ctsTrainer, program, loaded: teamLoaded } = useTeamFeatures(data?.user?.id)
   // RST teams also see when each task was started and ended, as in their task sheet.
   const isRst = program === 'rst'
 
@@ -822,11 +825,12 @@ export function ContributorWorkPanel({ email, contributorName, canEdit, showGrap
                     // Menu items for one extension/reclaim request on this row: a contributor sends,
                     // edits or withdraws their own, or resends one that was denied; a lead/admin files
                     // or denies a pending one, or deletes it.
-                    // Octet Mind: the contributor files it themselves, any time, so there's no pending step.
-                    const selfFiles = timeRequestFormFor(row.project) === 'task_issues'
+                    // Octet Mind and RST: the contributor files it themselves on the open form, any
+                    // time, so there's no pending step.
+                    const selfFiledForm = selfFiledRequestForm(row.project, teamLoaded ? program : null)
                     const timeRequestItems = (type: TimeRequestType, request: TaskRequest | undefined) => {
                       const { noun } = TIME_REQUEST_LABELS[type]
-                      if (selfFiles && canRequestExtension) {
+                      if (selfFiledForm && canRequestExtension) {
                         return request?.status === 'approved'
                           ? []
                           : [
@@ -834,7 +838,7 @@ export function ContributorWorkPanel({ email, contributorName, canEdit, showGrap
                                 label: `Request ${noun}`,
                                 icon: type === 'extension' ? Clock : RotateCcw,
                                 onClick: () =>
-                                  setSelfFiling({ submission: row, type, mode: request?.status === 'denied' ? 'resend' : 'new', request }),
+                                  setSelfFiling({ form: selfFiledForm, submission: row, type, mode: request?.status === 'denied' ? 'resend' : 'new', request }),
                               },
                             ]
                       }
@@ -916,13 +920,13 @@ export function ContributorWorkPanel({ email, contributorName, canEdit, showGrap
                     }
                     // Octet Mind only, filed by the contributor themselves like the other two.
                     const unclaimItems =
-                      selfFiles && canRequestExtension && unclaim?.status !== 'approved'
+                      selfFiledForm === 'task_issues' && canRequestExtension && unclaim?.status !== 'approved'
                         ? [
                             {
                               label: 'Request unclaim',
                               icon: CircleMinus,
                               onClick: () =>
-                                setSelfFiling({ submission: row, type: 'unclaim', mode: unclaim?.status === 'denied' ? 'resend' : 'new', request: unclaim }),
+                                setSelfFiling({ form: selfFiledForm, submission: row, type: 'unclaim', mode: unclaim?.status === 'denied' ? 'resend' : 'new', request: unclaim }),
                             },
                           ]
                         : []
@@ -1145,11 +1149,13 @@ export function ContributorWorkPanel({ email, contributorName, canEdit, showGrap
       )}
 
       {selfFiling && (
-        <SelfFileTaskIssueModal
+        <SelfFileRequestModal
+          form={selfFiling.form}
           submissionId={selfFiling.submission.id}
           taskId={selfFiling.submission.task_id}
           cbEmail={selfFiling.submission.cb_email}
           remotasksId={currentUser?.remotasks_id ?? null}
+          projectName={selfFiling.submission.project?.name ?? null}
           type={selfFiling.type}
           mode={selfFiling.mode}
           initialReason={selfFiling.request?.reason ?? ''}

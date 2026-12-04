@@ -353,11 +353,11 @@ async function taskRequests(input) {
   if (!taskId) return { requests: [], note: 'That isn’t a task ID. A task ID is 24 characters of 0-9 and a-f.' }
   const found = await findOwnRow(taskId, profile)
   if (!found.row) return { requests: [], note: 'This task isn’t in the tracker yet. Start it on the Timer tab first.' }
-  const [requests, project] = await Promise.all([
+  const [requests, form] = await Promise.all([
     rest(`task_requests?task_submission_id=eq.${found.row.id}&type=in.(extension,reclaim,unclaim)&select=id,type,status,reason,requested_at&order=requested_at.desc`),
-    projectOf(found.row),
+    selfFiledForm(found.row),
   ])
-  return { requests, selfFiles: selfFilesRequests(project) }
+  return { requests, selfFiledForm: form, canUnclaim: form === 'task_issues' }
 }
 
 async function projectOf(row) {
@@ -366,10 +366,18 @@ async function projectOf(row) {
   return project ?? null
 }
 
-// Octet Mind's extensions, reclaims and unclaims are filed by the contributor on its TASK ISSUES form, not
-// sent to the lead: the same rule as timeRequestFormFor() in the tracker (src/lib/taskRequests.ts).
+// Requests on an open form are filed by the contributor, not sent to the lead: Octet Mind's
+// extensions, reclaims and unclaims on its TASK ISSUES form, and an RST team's extensions and reclaims
+// on the RST form. The database decides (self_filed_request_form in 20261202_rst_self_filed_requests.sql),
+// the same rule as selfFiledRequestForm() in the tracker (src/lib/taskRequests.ts).
+/** 'task_issues', 'rst', or null when the request goes to the lead. */
+async function selfFiledForm(row) {
+  return (await rest('rpc/self_filed_request_form', { method: 'POST', body: { p_submission_id: row.id } })) ?? null
+}
+
 const TASK_ISSUES_FORM_URL = 'https://docs.google.com/forms/d/e/1FAIpQLSdSToZndSe2yOh2bp2aGT07RByEwWsG-K_7Dih3J6oias5XRA/viewform'
 
+// Whether a project is Octet Mind's, filed on TASK ISSUES: offers Unclaim from sign-in, before any task is looked up.
 function selfFilesRequests(project) {
   const code = String(project?.code ?? '').trim().toLowerCase().replace(/[\s_-]+/g, '')
   if (code) return code === 'octetmind'
@@ -392,22 +400,40 @@ function taskIssuesFormUrl({ type, taskId, email, remotasksId, reason }) {
   return `${TASK_ISSUES_FORM_URL}?${query}`
 }
 
+// The RST Task Extension Form: no request type, level or Remotask ID. As buildRstExtensionFormUrl() in the tracker.
+const RST_EXTENSION_FORM_URL = 'https://docs.google.com/forms/d/e/1FAIpQLSeURxoFjNqHdPiG5z1AkNfAcFJL5oSOuQqBdvYh-xBEA8zbsQ/viewform'
+const RST_FORM_PROJECTS = [
+  { match: /aloha/i, option: 'Aloha-OTS_Tasking' },
+  { match: /ego/i, option: 'Ego-OTS_Tasking' },
+]
+
+function rstExtensionFormUrl({ taskId, email, projectName, reason }) {
+  const query = new URLSearchParams({ usp: 'pp_url' })
+  if (email) query.set('entry.459544622', email)
+  if (taskId) query.set('entry.1934029394', taskId)
+  if (reason) query.set('entry.2131209052', reason)
+  const project = projectName ? RST_FORM_PROJECTS.find((p) => p.match.test(projectName))?.option : undefined
+  if (project) query.set('entry.1473472423', project)
+  return `${RST_EXTENSION_FORM_URL}?${query}`
+}
+
 async function sendRequest(input, type, reason) {
   if (!['extension', 'reclaim', 'unclaim'].includes(type)) throw new Error('Choose Extension, Reclaim or Unclaim.')
   if (!String(reason ?? '').trim()) throw new Error('Give a reason.')
   const { profile, row } = await requestableRow(input)
   if (!REQUESTABLE_STATUSES.includes(row.status)) throw new Error('Requests are only for tasks that are in progress or expired.')
 
-  const selfFiles = selfFilesRequests(await projectOf(row))
-  if (type === 'unclaim' && !selfFiles) throw new Error('Unclaim is only for Octet Mind tasks.')
-  if (selfFiles) {
-    // Recorded first (file_own_task_request in 20261110_self_filed_task_issues.sql), then the form
-    // opens in a new tab, which closes this popup.
+  const form = await selfFiledForm(row)
+  if (type === 'unclaim' && form !== 'task_issues') throw new Error('Unclaim is only for Octet Mind tasks.')
+  if (form) {
+    // Recorded first (file_own_task_request), then the form opens in a new tab, which closes this popup.
     await rest('rpc/file_own_task_request', { method: 'POST', body: { p_submission_id: row.id, p_type: type, p_reason: reason.trim() } })
-    await chrome.tabs.create({
-      url: taskIssuesFormUrl({ type, taskId: row.task_id, email: profile.email, remotasksId: profile.remotasks_id, reason: reason.trim() }),
-    })
-    return { selfFiled: true }
+    const url =
+      form === 'rst'
+        ? rstExtensionFormUrl({ taskId: row.task_id, email: profile.email, projectName: (await projectOf(row))?.name, reason: reason.trim() })
+        : taskIssuesFormUrl({ type, taskId: row.task_id, email: profile.email, remotasksId: profile.remotasks_id, reason: reason.trim() })
+    await chrome.tabs.create({ url })
+    return { selfFiled: form }
   }
 
   const [shift] = await rest('rpc/request_shift', { method: 'POST', body: {} })

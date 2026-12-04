@@ -190,9 +190,9 @@ export async function requestExtension(
 }
 
 /**
- * Records an extension, reclaim or unclaim the contributor filed themselves on the TASK ISSUES form (Octet
- * Mind), already approved. Called once the form reports it was submitted. A pending or denied
- * request of the same type on the task becomes this one.
+ * Records an extension, reclaim or unclaim the contributor filed themselves on the TASK ISSUES form
+ * (Octet Mind) or the RST form (extension and reclaim), already approved. Called as the form opens.
+ * A pending or denied request of the same type on the task becomes this one.
  */
 export async function fileOwnTaskRequest(submissionId: number, type: 'extension' | 'reclaim' | 'unclaim', reason: string): Promise<void> {
   const { error } = await supabase.rpc('file_own_task_request', { p_submission_id: submissionId, p_type: type, p_reason: reason.trim() })
@@ -380,6 +380,29 @@ export function timeRequestFormFor(
 ): TimeRequestForm {
   const form = projectTimeRequestForm(project)
   return form === 'scale' && teamProgram === 'rst' ? 'rst' : form
+}
+
+/** What each form is called where a contributor or lead is told which one opens. */
+export const TIME_REQUEST_FORM_NAMES: Record<TimeRequestForm, string> = {
+  scale: 'Scale form',
+  rst: 'RST extension form',
+  task_issues: 'TASK ISSUES form',
+}
+
+// The TASK ISSUES and RST forms are open, so a contributor files their own extensions and reclaims
+// on them straight away. Only the Scale form, filed under their lead's name, goes through the lead.
+export type SelfFiledForm = Exclude<TimeRequestForm, 'scale'>
+
+/**
+ * The form a contributor files their own extension or reclaim on, without their lead, or null when
+ * it goes to their lead. Matches self_filed_request_form() in the database.
+ */
+export function selfFiledRequestForm(
+  project: { name: string; code?: string | null } | null | undefined,
+  teamProgram?: TeamProgram | null,
+): SelfFiledForm | null {
+  const form = timeRequestFormFor(project, teamProgram)
+  return form === 'scale' ? null : form
 }
 
 function projectTimeRequestForm(project: { name: string; code?: string | null } | null | undefined): TimeRequestForm {
