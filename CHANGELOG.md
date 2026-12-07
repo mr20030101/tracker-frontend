@@ -14,6 +14,16 @@ each stretch of work by the date it shipped.
 
 ## Unreleased
 
+## 13.0.0 — 2026-12-08
+
+### Added
+
+- **Hide a resource from your team.** As a lead, open the **⋮** menu on a resource you didn't add and choose **Hide from my team**. Your contributors stop seeing it on Resources and in search. Other teams still see it. You still see it too, marked **Hidden from your team**, and **Show to my team** brings it back. A resource limited to your team only is yours to edit or delete instead.
+
+### Changed
+
+- **Audits only show your own team's.** A lead now sees only the audits they filed, plus older audits of their own contributors. Another lead's audits no longer appear just because you share a project. A team manager sees the audits of every lead in their program. When a team manager or admin edits an audit, it keeps its original auditor, so it stays with that lead's team.
+
 ## 12.0.0 — 2026-12-07
 
 ### Changed

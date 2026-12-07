@@ -127,20 +127,21 @@ export function Audits() {
     [users, leadId, rstLeadIds],
   )
 
-  // An admin's team filter: audits on that lead's projects, saved by them, or of their CBs.
-  // "Every RST team" means any of the RST leads; older Bootcamp audits stay out.
+  // An audit is its auditor's team's, or (older audits) its CB's lead's: another team's audits on a
+  // shared project stay out (see 20261208_audits_team_scope.sql). "Every RST team" also takes the
+  // ones an admin or team manager filed; older Bootcamp audits stay out.
   const teamRows = useMemo<Row[]>(() => {
     const leads = leadId === EVERYONE ? rstLeadIds : new Set([leadId])
-    const leadProjects = new Set(projectLeads.filter((row) => leads.has(row.lead_id)).map((row) => row.project_id))
     return audits.flatMap((a) => {
       const cb = (a.cb_user_id && usersById.get(a.cb_user_id)) || null
+      const auditor = a.audited_by ? usersById.get(a.audited_by) : undefined
       const onTeam =
         (a.audited_by !== null && leads.has(a.audited_by)) ||
-        (a.project_id !== null && leadProjects.has(a.project_id)) ||
-        (cb?.lead_id != null && leads.has(cb.lead_id))
+        (cb?.lead_id != null && leads.has(cb.lead_id)) ||
+        (leadId === EVERYONE && !cb && (a.audited_by === user?.id || (auditor !== undefined && auditor.role !== 'lead')))
       return onTeam ? [{ ...a, cb }] : []
     })
-  }, [audits, usersById, projectLeads, leadId, rstLeadIds])
+  }, [audits, usersById, leadId, rstLeadIds, user?.id])
 
   const personKey = (name: string) => name.trim().toLowerCase()
   const personOptions = useMemo(() => {
