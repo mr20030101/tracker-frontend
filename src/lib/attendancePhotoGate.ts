@@ -2,7 +2,8 @@
 // live in Google Drive (see googleDrive.ts), never in Supabase:
 //   POST  the camera's JPEG, from a signed-in contributor during the attendance window. Uploaded to
 //         that day's folder in Drive and recorded in attendance_photo_uploads, which file_attendance() checks. Returns
-//         { ref }, the Drive file id the form then files with.
+//         { ref }, the Drive file id the form then files with. A photo the contributor already used on an
+//         earlier day is refused (see photoFingerprint.ts).
 //   GET   ?ref=<id>, the photo on an attendance entry, for whoever can see that entry (themselves,
 //         their lead, an admin, or a teammate on a public team): can_view_attendance_photo().
 // Kept free of Vercel and browser APIs so it can be tested with a fake fetch (hence the .js imports).
@@ -11,6 +12,7 @@ import { serverSupabaseConfig as config, signedInCaller, type ServerSupabaseEnv 
 import { ATTENDANCE_CLOSES_MIN, attendanceTimeLabel, attendanceWindow } from './attendanceWindow.js'
 import { toISODate, fromISODate } from './week.js'
 import { downloadFromDrive, driveConfigured, uploadToDrive, type DriveEnv } from './googleDrive.js'
+import { photoFingerprint, samePhoto } from './photoFingerprint.js'
 
 export interface AttendancePhotoEnv extends DriveEnv, ServerSupabaseEnv {}
 
@@ -19,6 +21,8 @@ export const MAX_PHOTO_BYTES = 300 * 1024
 const MIN_PHOTO_BYTES = 1024
 // Retakes allowed in one day, so a script can't fill the Drive.
 export const MAX_UPLOADS_PER_DAY = 10
+// How far back a new photo is compared with the contributor's earlier ones.
+export const REUSE_LOOKBACK_DAYS = 60
 
 const json = (status: number, body: Record<string, unknown>) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
@@ -29,6 +33,35 @@ const sgTime = (date: Date) =>
   date.toLocaleTimeString('en-GB', { timeZone: 'Asia/Singapore', hour12: false }).replace(/:/g, '.')
 
 const isJpeg = (bytes: Uint8Array) => bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
+
+const sgDayLabel = (iso: string) =>
+  new Date(iso).toLocaleDateString('en-GB', { timeZone: 'Asia/Singapore', weekday: 'long', day: 'numeric', month: 'long' })
+
+// When the caller already used this photo on an earlier day (today's own retakes don't count, so a
+// failed save can be sent again), the time it was first uploaded. A failed lookup lets the photo
+// through: attendance isn't blocked by this check going wrong.
+async function earlierUseOf(
+  fingerprint: string,
+  userId: string,
+  startOfToday: Date,
+  url: string,
+  serviceHeaders: Record<string, string>,
+  fetchImpl: typeof fetch,
+): Promise<string | null> {
+  const since = new Date(startOfToday.getTime() - REUSE_LOOKBACK_DAYS * 86_400_000)
+  const response = await fetchImpl(
+    `${url}/rest/v1/attendance_photo_uploads?user_id=eq.${userId}` +
+      `&created_at=gte.${encodeURIComponent(since.toISOString())}&created_at=lt.${encodeURIComponent(startOfToday.toISOString())}` +
+      '&fingerprint=not.is.null&select=fingerprint,created_at&order=created_at.asc',
+    { headers: serviceHeaders },
+  ).catch(() => null)
+  if (!response?.ok) {
+    console.error('api/attendance-photo: checking for a reused photo failed:', response?.status)
+    return null
+  }
+  const earlier = ((await response.json().catch(() => [])) as { fingerprint: string; created_at: string }[]) ?? []
+  return earlier.find((upload) => samePhoto(fingerprint, upload.fingerprint))?.created_at ?? null
+}
 
 // When the caller's attendance closes (their team's time, or the default), asked with their own
 // access. Falls back to the default: file_attendance() checks the real time either way.
@@ -61,7 +94,8 @@ export async function handleUploadAttendancePhoto(
 
   const bytes = new Uint8Array(await request.arrayBuffer())
   if (bytes.length > MAX_PHOTO_BYTES) return refuse(413, 'That photo is too large. Please take it again.')
-  if (bytes.length < MIN_PHOTO_BYTES || !isJpeg(bytes)) return refuse(400, 'That photo could not be read. Please take it again.')
+  const fingerprint = bytes.length >= MIN_PHOTO_BYTES && isJpeg(bytes) ? photoFingerprint(bytes) : null
+  if (!fingerprint) return refuse(400, 'That photo could not be read. Please take it again.')
 
   const serviceHeaders = { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` }
   const today = toISODate(now)
@@ -71,6 +105,9 @@ export async function handleUploadAttendancePhoto(
   )
   const uploadedToday = Number(countResponse.headers.get('content-range')?.split('/')[1] ?? 0)
   if (uploadedToday >= MAX_UPLOADS_PER_DAY) return refuse(429, "You've retaken your photo too many times today. Ask your lead to file your attendance.")
+
+  const usedAt = await earlierUseOf(fingerprint, caller.id, fromISODate(today), url, serviceHeaders, fetchImpl)
+  if (usedAt) return refuse(409, `You already used this photo on ${sgDayLabel(usedAt)}. Take a new photo for today.`)
 
   let fileId: string
   try {
@@ -94,7 +131,7 @@ export async function handleUploadAttendancePhoto(
   const recordResponse = await fetchImpl(`${url}/rest/v1/attendance_photo_uploads`, {
     method: 'POST',
     headers: { ...serviceHeaders, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
-    body: JSON.stringify({ user_id: caller.id, drive_file_id: fileId }),
+    body: JSON.stringify({ user_id: caller.id, drive_file_id: fileId, fingerprint }),
   })
   if (!recordResponse.ok) {
     console.error('api/attendance-photo: recording the upload failed:', recordResponse.status, await recordResponse.text().catch(() => ''))

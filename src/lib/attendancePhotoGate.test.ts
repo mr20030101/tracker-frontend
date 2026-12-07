@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { handleUploadAttendancePhoto, handleViewAttendancePhoto, MAX_PHOTO_BYTES, type AttendancePhotoEnv } from './attendancePhotoGate'
 import { resetDriveFolderCache, resetDriveTokenCache } from './googleDrive'
+import { photoFingerprint } from './photoFingerprint'
+import { testPhoto } from './testPhoto'
 
 const ENV: AttendancePhotoEnv = {
   SUPABASE_URL: 'https://project.supabase.co',
@@ -16,8 +18,11 @@ const ENV: AttendancePhotoEnv = {
 const OPEN = new Date('2026-10-16T10:00:00+08:00')
 const CLOSED = new Date('2026-10-16T15:00:00+08:00')
 
-const jpeg = (size = 4096): Uint8Array<ArrayBuffer> => {
-  const bytes = new Uint8Array(size)
+const jpeg = (seed = 1, quality = 75): Uint8Array<ArrayBuffer> => new Uint8Array(testPhoto(seed, quality))
+
+// Starts like a JPEG but is too big to be one the app sent.
+const oversized = (): Uint8Array<ArrayBuffer> => {
+  const bytes = new Uint8Array(MAX_PHOTO_BYTES + 1)
   bytes.set([0xff, 0xd8, 0xff])
   return bytes
 }
@@ -31,7 +36,16 @@ function upload(body: Uint8Array<ArrayBuffer>, token: string | null = 'user-toke
 }
 
 // Answers Supabase auth/profile/count/insert, Google's token and Drive calls; records every call.
-function fakeFetch({ user = true, active = true, uploadsToday = 0, canView = true, closesMin = 810 } = {}) {
+type EarlierUpload = { fingerprint: string; created_at: string }
+
+function fakeFetch({
+  user = true,
+  active = true,
+  uploadsToday = 0,
+  canView = true,
+  closesMin = 810,
+  earlier = [] as EarlierUpload[] | 'fail',
+} = {}) {
   return vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input)
     if (url.endsWith('/auth/v1/user')) return user ? Response.json({ id: 'user-1', email: 'cb@example.com' }) : new Response(null, { status: 401 })
@@ -40,7 +54,8 @@ function fakeFetch({ user = true, active = true, uploadsToday = 0, canView = tru
     if (url.includes('/rest/v1/attendance_photo_uploads') && init?.method === 'HEAD') {
       return new Response(null, { headers: { 'content-range': `*/${uploadsToday}` } })
     }
-    if (url.includes('/rest/v1/attendance_photo_uploads')) return new Response(null, { status: 201 })
+    if (url.includes('/rest/v1/attendance_photo_uploads') && init?.method === 'POST') return new Response(null, { status: 201 })
+    if (url.includes('/rest/v1/attendance_photo_uploads')) return earlier === 'fail' ? new Response(null, { status: 500 }) : Response.json(earlier)
     if (url.endsWith('/rest/v1/rpc/can_view_attendance_photo')) return Response.json(canView)
     if (url.includes('oauth2.googleapis.com')) return Response.json({ access_token: 'google-token', expires_in: 3600 })
     if (url.includes('/upload/drive/v3/files')) return Response.json({ id: 'drive-file-123' })
@@ -63,7 +78,7 @@ describe('handleUploadAttendancePhoto', () => {
     expect(response.status).toBe(200)
     expect(await response.json()).toEqual({ ref: 'drive-file-123' })
     const record = fetchImpl.mock.calls.find(([url, init]) => String(url).endsWith('/attendance_photo_uploads') && init?.method === 'POST')
-    expect(JSON.parse(String(record?.[1]?.body))).toEqual({ user_id: 'user-1', drive_file_id: 'drive-file-123' })
+    expect(JSON.parse(String(record?.[1]?.body))).toEqual({ user_id: 'user-1', drive_file_id: 'drive-file-123', fingerprint: photoFingerprint(jpeg()) })
     // Named with the day and Singapore time, so a retake is its own file.
     const driveUpload = fetchImpl.mock.calls.find(([url]) => String(url).includes('/upload/drive/v3/files'))
     const sent = await new Response(driveUpload?.[1]?.body as Blob).text()
@@ -94,12 +109,47 @@ describe('handleUploadAttendancePhoto', () => {
   it('refuses anything that is not a small JPEG, before touching Drive', async () => {
     const fetchImpl = fakeFetch()
     expect((await handleUploadAttendancePhoto(upload(new Uint8Array(4096)), ENV, fetchImpl, OPEN)).status).toBe(400)
-    expect((await handleUploadAttendancePhoto(upload(jpeg(MAX_PHOTO_BYTES + 1)), ENV, fetchImpl, OPEN)).status).toBe(413)
+    expect((await handleUploadAttendancePhoto(upload(oversized()), ENV, fetchImpl, OPEN)).status).toBe(413)
+    // Looks like a JPEG at the start, but isn't one.
+    const fake = new Uint8Array(4096)
+    fake.set([0xff, 0xd8, 0xff])
+    expect((await handleUploadAttendancePhoto(upload(fake), ENV, fetchImpl, OPEN)).status).toBe(400)
     expect(fetchImpl.mock.calls.some(([url]) => String(url).includes('googleapis.com'))).toBe(false)
   })
 
   it('stops after the daily retake limit', async () => {
     expect((await handleUploadAttendancePhoto(upload(jpeg()), ENV, fakeFetch({ uploadsToday: 10 }), OPEN)).status).toBe(429)
+  })
+
+  describe('a photo already used on an earlier day', () => {
+    const yesterday = (photo: Uint8Array) => [{ fingerprint: photoFingerprint(photo)!, created_at: '2026-10-15T01:30:00Z' }]
+
+    it('is refused, saved again or not, before touching Drive', async () => {
+      // Yesterday's photo, which the app re-saved at another quality on the way.
+      const fetchImpl = fakeFetch({ earlier: yesterday(jpeg(1, 90)) })
+      const response = await handleUploadAttendancePhoto(upload(jpeg(1, 60)), ENV, fetchImpl, OPEN)
+      expect(response.status).toBe(409)
+      expect(await response.json()).toEqual({ message: 'You already used this photo on Thursday 15 October. Take a new photo for today.' })
+      expect(fetchImpl.mock.calls.some(([url]) => String(url).includes('googleapis.com'))).toBe(false)
+    })
+
+    it('only counts earlier days and the caller’s own photos', async () => {
+      const fetchImpl = fakeFetch()
+      await handleUploadAttendancePhoto(upload(jpeg()), ENV, fetchImpl, OPEN)
+      const lookup = fetchImpl.mock.calls.find(([url, init]) => String(url).includes('/attendance_photo_uploads?') && !init?.method)
+      const params = new URL(String(lookup?.[0])).searchParams
+      expect(params.get('user_id')).toBe('eq.user-1')
+      // Before midnight Singapore today, so a retry of today's save isn't refused.
+      expect(params.getAll('created_at')).toContain('lt.2026-10-15T16:00:00.000Z')
+    })
+
+    it('lets a new photo through', async () => {
+      expect((await handleUploadAttendancePhoto(upload(jpeg(2)), ENV, fakeFetch({ earlier: yesterday(jpeg(1)) }), OPEN)).status).toBe(200)
+    })
+
+    it("doesn't block attendance when the check itself fails", async () => {
+      expect((await handleUploadAttendancePhoto(upload(jpeg()), ENV, fakeFetch({ earlier: 'fail' }), OPEN)).status).toBe(200)
+    })
   })
 
   it('reports a server without Drive settings as unavailable', async () => {

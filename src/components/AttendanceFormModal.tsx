@@ -18,7 +18,7 @@ import { useAttendanceClosesMin } from '../lib/useAttendanceClosesMin'
 import { useNow } from '../lib/useNow'
 import { serverNow } from '../lib/serverClock'
 import { confirmDialog } from '../lib/dialog'
-import { fetchAttendancePhotoRequired, sendAttendanceToGoogleForm, uploadAttendancePhoto } from '../lib/attendancePhoto'
+import { fetchAttendancePhotoRequired, ReusedPhotoError, sendAttendanceToGoogleForm, uploadAttendancePhoto } from '../lib/attendancePhoto'
 import { CameraCapture } from './CameraCapture'
 import { useAttendancePhoto } from '../lib/useAttendancePhoto'
 import { contributorPath } from '../lib/urlRef'
@@ -117,6 +117,13 @@ export function AttendanceFormModal({
       invalidate()
       onClose()
     },
+    // A photo already used on an earlier day: back to the camera, with why.
+    onError: (error) => {
+      if (!(error instanceof ReusedPhotoError)) return
+      setPhoto(null)
+      setStepIndex(0)
+      setFormError(error.message)
+    },
   })
 
   const deleteMutation = useMutation({
@@ -160,7 +167,8 @@ export function AttendanceFormModal({
   }
 
   const busy = saveMutation.isPending || deleteMutation.isPending
-  const mutationError = saveMutation.error ?? deleteMutation.error
+  // A reused photo's message is the form error on the photo step instead (see onError), so it goes once a new photo is taken.
+  const mutationError = (saveMutation.error instanceof ReusedPhotoError ? null : saveMutation.error) ?? deleteMutation.error
 
   return (
     <Modal title={existing ? 'Edit attendance' : 'Attendance'} onClose={onClose} maxWidthClassName="max-w-lg">
@@ -295,7 +303,12 @@ export function AttendanceFormModal({
                 </button>
               </div>
             ) : showCamera ? (
-              <CameraCapture onChange={setPhoto} />
+              <CameraCapture
+                onChange={(taken) => {
+                  setPhoto(taken)
+                  if (taken) setFormError(null)
+                }}
+              />
             ) : (
               <p className="text-xs text-gray-500">You took a photo when you filed today. It stays unless you retake it.</p>
             )}

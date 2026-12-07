@@ -16,6 +16,9 @@ async function failure(response: Response, fallback: string): Promise<Error> {
   return new Error(body?.message || fallback)
 }
 
+/** The photo was already used on an earlier day, so a new one has to be taken. */
+export class ReusedPhotoError extends Error {}
+
 /** Uploads the camera's photo and returns the reference to file attendance with. */
 export async function uploadAttendancePhoto(photo: Blob): Promise<string> {
   const response = await fetch(ENDPOINT, {
@@ -23,6 +26,7 @@ export async function uploadAttendancePhoto(photo: Blob): Promise<string> {
     headers: { ...(await authHeader()), 'Content-Type': 'image/jpeg' },
     body: photo,
   })
+  if (response.status === 409) throw new ReusedPhotoError((await failure(response, 'You already used this photo. Take a new one.')).message)
   if (!response.ok) throw await failure(response, "Your photo couldn't be saved. Please try again.")
   return ((await response.json()) as { ref: string }).ref
 }

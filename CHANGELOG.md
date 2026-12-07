@@ -14,6 +14,10 @@ each stretch of work by the date it shipped.
 
 ## Unreleased
 
+### Changed
+
+- **Attendance refuses a photo you already used.** If the photo you take or upload for attendance is the same picture you used on an earlier day, it isn't accepted: you're taken back to the photo step with the day you used it, and asked to take a new one. Uploading a photo still works for anyone without a camera, as long as it's a new photo. Retaking your photo on the same day isn't affected. Photos taken before this release aren't checked, so a reused photo is caught from its second use after this release.
+
 ## 11.0.0 — 2026-12-04
 
 ### Changed

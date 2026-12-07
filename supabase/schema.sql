@@ -3280,6 +3280,10 @@ create table if not exists public.attendance_photo_uploads (
   created_at timestamptz not null default now()
 );
 
+-- The photo's fingerprint, to refuse the same photo on a later day (20261207_attendance_photo_fingerprint.sql).
+alter table public.attendance_photo_uploads
+  add column if not exists fingerprint text check (char_length(fingerprint) <= 2048);
+
 create index if not exists attendance_photo_uploads_user_idx on public.attendance_photo_uploads(user_id, created_at desc);
 
 alter table public.attendance_photo_uploads enable row level security;
