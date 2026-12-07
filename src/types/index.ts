@@ -197,6 +197,8 @@ export interface Resource {
   // Set when only this lead's team (and their team manager and admins) can see it; null for
   // everyone on the project (20261128_resource_team_scope.sql).
   lead_id: string | null
+  // Who added it; null for resources added before 20261208_resource_hide_for_team.sql.
+  created_by: string | null
   project: Project | null
 }
 

@@ -1,7 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { FoldText } from '../components/FoldText'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Pencil, Plus, Save, Trash2, X } from 'lucide-react'
+import { Eye, EyeOff, Pencil, Plus, Save, Trash2, X } from 'lucide-react'
 import { api, errorMessage, supabase } from '../lib/api'
 import { openResourceFile, resourceFileFolder, resourceFilePath, resourceFolder, uploadResourceFile } from '../lib/resourceFiles'
 import { useAuth } from '../lib/auth'
@@ -49,6 +49,7 @@ export function Resources() {
   const isAdmin = user?.role === 'admin'
   const isManager = Boolean(user && MANAGER_ROLES.includes(user.role))
   const isTeamManager = user?.role === 'team_manager'
+  const isLead = user?.role === 'lead'
   const { usersById } = useMessaging()
   const managedLeadIds = useManagedLeadIds(user?.role)
   const queryClient = useQueryClient()
@@ -81,6 +82,29 @@ export function Resources() {
     // Admins too: it lists which leads a resource can be limited to.
     enabled: isManager,
   })
+  // The resources this lead hid from their team (20261208_resource_hide_for_team.sql).
+  const { data: hiddenIds = new Set<number>() } = useQuery({
+    queryKey: ['resources-hidden', user?.id],
+    queryFn: async () => {
+      const { data: rows, error } = await supabase.from('resource_hidden_for_team').select('resource_id').eq('lead_id', user!.id)
+      if (error) throw error
+      return new Set((rows as { resource_id: number }[]).map((r) => r.resource_id))
+    },
+    enabled: isLead,
+  })
+  // A lead can hide what they didn't add and what isn't limited to one team.
+  const canHide = (resource: Resource) => isLead && resource.lead_id === null && resource.created_by !== user?.id
+  const hideMutation = useMutation({
+    mutationFn: async ({ id, hide }: { id: number; hide: boolean }) => {
+      const { error } = hide
+        ? await supabase.from('resource_hidden_for_team').insert({ resource_id: id, lead_id: user!.id })
+        : await supabase.from('resource_hidden_for_team').delete().eq('resource_id', id).eq('lead_id', user!.id)
+      if (error) throw error
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['resources-hidden'] }),
+    onError: (err) => alertDialog(errorMessage(err, 'Could not change who sees this resource.')),
+  })
+
   const myProjectIds = useMemo(
     () => new Set(projectLeads.filter((pl) => pl.lead_id === user?.id).map((pl) => pl.project_id)),
     [projectLeads, user?.id],
@@ -272,9 +296,11 @@ export function Resources() {
                         {item.title}
                       </a>
                     )}
-                    {(item.project || item.lead_id) && (
+                    {(item.project || item.lead_id || hiddenIds.has(item.id)) && (
                       <div className="text-xs text-gray-400">
-                        {[item.project?.name, item.lead_id && teamLabel(item.lead_id)].filter(Boolean).join(' · ')}
+                        {[item.project?.name, item.lead_id && teamLabel(item.lead_id), hiddenIds.has(item.id) && 'Hidden from your team']
+                          .filter(Boolean)
+                          .join(' · ')}
                       </div>
                     )}
                   </div>
@@ -282,6 +308,13 @@ export function Resources() {
                     <div className="flex shrink-0">
                       <ActionsMenu
                         items={[
+                          ...(canHide(item)
+                            ? [
+                                hiddenIds.has(item.id)
+                                  ? { label: 'Show to my team', icon: Eye, onClick: () => hideMutation.mutate({ id: item.id, hide: false }) }
+                                  : { label: 'Hide from my team', icon: EyeOff, onClick: () => hideMutation.mutate({ id: item.id, hide: true }) },
+                              ]
+                            : []),
                           { label: 'Edit', icon: Pencil, onClick: () => openEdit(item) },
                           {
                             label: 'Delete',
