@@ -43,8 +43,9 @@ export interface TaskAuditInput {
 }
 
 /**
- * Every audit the caller can see: an admin, all of them; a lead, the ones on their projects, the
- * ones they saved and older ones of their own CBs (see 20261123_free_audits.sql).
+ * Every audit the caller can see: an admin, all of them; a lead, the ones they filed and older
+ * ones of their own CBs; a team manager, those of their program's leads and their own (see
+ * 20261208_audits_team_scope.sql). Another team's audits on a shared project aren't included.
  */
 export async function fetchTaskAudits(): Promise<TaskAudit[]> {
   const { data, error } = await supabase
