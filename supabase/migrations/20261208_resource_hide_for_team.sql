@@ -65,9 +65,15 @@ create policy "team leads read hidden resources" on public.resource_hidden_for_t
 drop policy if exists "team leads hide resources" on public.resource_hidden_for_team;
 create policy "team leads hide resources" on public.resource_hidden_for_team for insert to authenticated
   with check (
-    (public.is_admin() or (public.is_manager() and public.manages_team(lead_id)))
-    and exists (select 1 from public.profiles where id = lead_id and role = 'lead')
-    and exists (select 1 from public.resources r where r.id = resource_id and r.lead_id is null)
+    (public.is_admin() or (public.is_manager() and public.manages_team(resource_hidden_for_team.lead_id)))
+    and exists (
+      select 1 from public.profiles p
+      where p.id = resource_hidden_for_team.lead_id and p.role = 'lead'
+    )
+    and exists (
+      select 1 from public.resources r
+      where r.id = resource_hidden_for_team.resource_id and r.lead_id is null
+    )
   );
 
 drop policy if exists "team leads show resources" on public.resource_hidden_for_team;

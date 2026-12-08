@@ -14,6 +14,10 @@ each stretch of work by the date it shipped.
 
 ## Unreleased
 
+### Fixed
+
+- **Hide from my team works.** Choosing **Hide from my team** on a resource showed "Something went wrong" and didn't hide it. It now hides the resource from your contributors.
+
 ## 13.0.0 — 2026-12-08
 
 ### Added
