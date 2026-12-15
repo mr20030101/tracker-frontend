@@ -2,13 +2,24 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { FoldText } from '../components/FoldText'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ExternalLink, Pencil, Plus } from 'lucide-react'
+import { Circle, CircleCheck, ExternalLink, Pencil, Plus } from 'lucide-react'
 import type { ColumnDef } from '@tanstack/react-table'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { confirmDialog } from '../lib/dialog'
 import { remotasksDiffViewerUrl } from '../lib/remotasks'
-import { addTaskAudit, deleteTaskAudit, fetchTaskAudits, STAGE_LABELS, updateTaskAudit, type TaskAudit, type TaskAuditInput } from '../lib/taskAudits'
+import {
+  addTaskAudit,
+  deleteTaskAudit,
+  fetchTaskAudits,
+  ONE_ON_ONE_LABELS,
+  setOneOnOneStatus,
+  STAGE_LABELS,
+  updateTaskAudit,
+  type OneOnOneStatus,
+  type TaskAudit,
+  type TaskAuditInput,
+} from '../lib/taskAudits'
 import { contributorPath } from '../lib/urlRef'
 import { usePageTitle } from '../lib/usePageTitle'
 import type { Project, User } from '../types'
@@ -23,7 +34,7 @@ import { FilterBar, FilterField, SearchInput, SegmentedTabs, toolbarControlClass
 import { seesManyTeams } from '../lib/roles'
 import { useManagedLeadIds } from '../lib/useManagedLeadIds'
 
-type AuditFilter = 'all' | 'errors' | 'low'
+type AuditFilter = 'all' | 'errors' | 'low' | 'one_on_one_pending'
 
 interface Row extends TaskAudit {
   // The audited person's profile, for older audits made from a logged task; null for typed-in names.
@@ -55,6 +66,47 @@ function ScorePill({ score }: { score: number }) {
     >
       Score {score}
     </span>
+  )
+}
+
+/**
+ * The row's coaching status, as one toggle: an empty circle while it's still to coach, a green
+ * check (and the day) once coached. Clicking it switches between the two.
+ */
+function CoachingToggle({ audit, saving, onToggle }: { audit: TaskAudit; saving: boolean; onToggle: () => void }) {
+  const done = audit.one_on_one_status === 'done'
+  const when = done && audit.one_on_one_at ? new Date(audit.one_on_one_at) : null
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={done}
+      aria-busy={saving}
+      onClick={onToggle}
+      title={
+        done
+          ? [
+              'Coached',
+              audit.one_on_one_marker ? ` by ${audit.one_on_one_marker.name}` : '',
+              when ? `, ${when.toLocaleString()}` : '',
+              '. Click to set it back to To coach.',
+            ].join('')
+          : 'Click once you\'ve gone over this audit with them'
+      }
+      className="group -mx-1.5 -my-1 flex items-start gap-2 rounded-lg px-1.5 py-1 text-left hover:bg-gray-100"
+    >
+      {done ? (
+        <CircleCheck className="mt-px h-4 w-4 shrink-0 text-status-success-text" aria-hidden />
+      ) : (
+        <Circle className="mt-px h-4 w-4 shrink-0 text-gray-400 group-hover:text-status-success-text" aria-hidden />
+      )}
+      <span className="flex flex-col">
+        <span className={`whitespace-nowrap text-xs font-medium ${done ? 'text-status-success-text' : 'text-gray-500 group-hover:text-gray-800'}`}>
+          {saving ? 'Saving...' : ONE_ON_ONE_LABELS[audit.one_on_one_status]}
+        </span>
+        {when && <span className="whitespace-nowrap text-[11px] text-gray-400">{when.toLocaleDateString()}</span>}
+      </span>
+    </button>
   )
 }
 
@@ -167,6 +219,7 @@ export function Audits() {
 
   const withErrors = teamRows.filter((r) => r.errors)
   const low = teamRows.filter((r) => r.score <= 3)
+  const oneOnOnePending = teamRows.filter((r) => r.one_on_one_status === 'pending')
   const averageScore = teamRows.length ? teamRows.reduce((sum, r) => sum + r.score, 0) / teamRows.length : null
   const peopleAudited = new Set(teamRows.map((r) => personKey(r.cb_name))).size
 
@@ -174,14 +227,16 @@ export function Audits() {
     const term = search.trim().toLowerCase()
     return teamRows.filter(
       (r) =>
-        (filter === 'all' || (filter === 'errors' ? Boolean(r.errors) : r.score <= 3)) &&
+        (filter === 'all' ||
+          (filter === 'errors' ? Boolean(r.errors) : filter === 'low' ? r.score <= 3 : r.one_on_one_status === 'pending')) &&
         (!personFilter || personKey(r.cb_name) === personFilter) &&
         (!term ||
           r.task_id.toLowerCase().includes(term) ||
           r.cb_name.toLowerCase().includes(term) ||
           (r.cb?.email ?? '').toLowerCase().includes(term) ||
           (r.project?.name ?? '').toLowerCase().includes(term) ||
-          (r.errors ?? '').toLowerCase().includes(term)),
+          (r.errors ?? '').toLowerCase().includes(term) ||
+          (r.one_on_one_notes ?? '').toLowerCase().includes(term)),
     )
   }, [teamRows, filter, personFilter, search])
 
@@ -193,6 +248,20 @@ export function Audits() {
       setEditing(null)
     },
   })
+  // The row's coaching toggle: just the coaching (1:1) status, without opening the audit.
+  const markOneOnOne = useMutation({
+    mutationFn: ({ id, status }: { id: number; status: OneOnOneStatus }) => setOneOnOneStatus(id, status),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['task-audits'] }),
+  })
+
+  // Marking coached is one click; undoing it asks first, since it clears who marked it and when.
+  async function toggleCoaching(audit: TaskAudit) {
+    if (audit.one_on_one_status === 'done') {
+      const ok = await confirmDialog(`Set the audit of task ${audit.task_id} back to To coach?`, { confirmLabel: 'Set to To coach' })
+      if (!ok) return
+    }
+    markOneOnOne.mutate({ id: audit.id, status: audit.one_on_one_status === 'done' ? 'pending' : 'done' })
+  }
   const remove = useMutation({
     mutationFn: (id: number) => deleteTaskAudit(id),
     onSuccess: async () => {
@@ -287,6 +356,25 @@ export function Audits() {
           ),
       },
       {
+        id: 'one_on_one',
+        accessorFn: (r) => r.one_on_one_status,
+        header: 'Coaching',
+        cell: ({ row }) => (
+          <div className="flex flex-col items-start gap-1">
+            <CoachingToggle
+              audit={row.original}
+              saving={markOneOnOne.isPending && markOneOnOne.variables?.id === row.original.id}
+              onToggle={() => void toggleCoaching(row.original)}
+            />
+            {row.original.one_on_one_notes && (
+              <div className="line-clamp-2 max-w-48 whitespace-pre-wrap wrap-break-word text-xs text-gray-400" title={row.original.one_on_one_notes}>
+                {row.original.one_on_one_notes}
+              </div>
+            )}
+          </div>
+        ),
+      },
+      {
         id: 'audited',
         accessorFn: (r) => r.created_at,
         header: 'Audited',
@@ -325,8 +413,9 @@ export function Audits() {
         ),
       },
     ],
-    // open only resets the mutations and sets state, so it's safe to leave out.
-    [],
+    // open only resets the mutations and sets state, so it's safe to leave out. markOneOnOne is in
+    // for its pending row's "Saving...".
+    [markOneOnOne.isPending, markOneOnOne.variables],
   )
 
   return (
@@ -364,6 +453,12 @@ export function Audits() {
         </div>
       </div>
 
+      {markOneOnOne.error && (
+        <div role="alert" className="mb-4 rounded-lg border border-status-danger-text/30 bg-status-danger-bg px-4 py-2.5 text-sm text-status-danger-text">
+          Could not save the coaching status: {(markOneOnOne.error as Error).message}
+        </div>
+      )}
+
       {Boolean(auditsError) && (
         <div role="alert" className="mb-4 rounded-lg border border-status-danger-text/30 bg-status-danger-bg px-4 py-2.5 text-sm text-status-danger-text">
           Could not load audits: {(auditsError as Error).message}
@@ -383,7 +478,7 @@ export function Audits() {
         />
       )}
 
-      <div className="mb-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div className="mb-4 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
         <StatTile label="Audits" hint={`${peopleAudited} ${peopleAudited === 1 ? 'person' : 'people'} audited`}>
           {teamRows.length}
         </StatTile>
@@ -395,6 +490,9 @@ export function Audits() {
         </StatTile>
         <StatTile label="Score 3 or lower" hint="Fixable, poor or spam">
           <span className={low.length > 0 ? 'text-status-danger-text' : ''}>{low.length}</span>
+        </StatTile>
+        <StatTile label="To coach" hint="Audits still to go over with the person">
+          <span className={oneOnOnePending.length > 0 ? 'text-status-warning-text' : ''}>{oneOnOnePending.length}</span>
         </StatTile>
       </div>
 
@@ -419,7 +517,7 @@ export function Audits() {
             }}
           >
             <FilterField label="Search" id="audits-search">
-              <SearchInput id="audits-search" value={search} onChange={setSearch} placeholder="Task ID, name, project or errors" />
+              <SearchInput id="audits-search" value={search} onChange={setSearch} placeholder="Task ID, name, project, errors or coaching notes" />
             </FilterField>
             <FilterField label="Show" wide>
               <SegmentedTabs
@@ -430,6 +528,7 @@ export function Audits() {
                   { value: 'all', label: 'All', count: teamRows.length },
                   { value: 'errors', label: 'With errors', count: withErrors.length },
                   { value: 'low', label: 'Score 3 or lower', count: low.length },
+                  { value: 'one_on_one_pending', label: 'To coach', count: oneOnOnePending.length },
                 ]}
               />
             </FilterField>

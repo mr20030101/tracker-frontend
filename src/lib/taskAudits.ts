@@ -10,6 +10,14 @@ export const AUDIT_SCORES = [
   { value: 1, label: 'Spam', hint: 'Spam task (80%)' },
 ] as const
 
+/**
+ * Every audit is followed by a coaching session (a one-on-one) with the person audited
+ * (20261217_audit_one_on_one.sql): pending until the lead marks it done. The app calls it coaching.
+ */
+export type OneOnOneStatus = 'pending' | 'done'
+
+export const ONE_ON_ONE_LABELS: Record<OneOnOneStatus, string> = { pending: 'To coach', done: 'Coached' }
+
 export const STAGE_LABELS: Record<Stage, string> = { attempt: 'Attempt', l0: 'L0', l1: 'L1', l10: 'L10' }
 
 /**
@@ -27,9 +35,15 @@ export interface TaskAudit {
   score: number
   errors: string | null
   audited_by: string | null
+  one_on_one_status: OneOnOneStatus
+  one_on_one_notes: string | null
+  // When the 1:1 was marked done, and by whom; null while it's pending.
+  one_on_one_at: string | null
+  one_on_one_by: string | null
   created_at: string
   updated_at: string
   auditor: { id: string; name: string } | null
+  one_on_one_marker: { id: string; name: string } | null
   project: { id: number; name: string } | null
   submission: { stage: Stage; status: SubmissionStatus; date: string | null } | null
 }
@@ -40,6 +54,8 @@ export interface TaskAuditInput {
   projectId: number
   score: number
   errors: string
+  oneOnOneStatus: OneOnOneStatus
+  oneOnOneNotes: string
 }
 
 /**
@@ -51,7 +67,7 @@ export async function fetchTaskAudits(): Promise<TaskAudit[]> {
   const { data, error } = await supabase
     .from('task_audits')
     .select(
-      '*, auditor:profiles!task_audits_audited_by_fkey(id, name), project:projects(id, name), submission:task_submissions(stage, status, date)',
+      '*, auditor:profiles!task_audits_audited_by_fkey(id, name), one_on_one_marker:profiles!task_audits_one_on_one_by_fkey(id, name), project:projects(id, name), submission:task_submissions(stage, status, date)',
     )
     .order('created_at', { ascending: false })
   if (error) throw error
@@ -65,6 +81,8 @@ function auditRow(input: TaskAuditInput, auditorId: string) {
     project_id: input.projectId,
     score: input.score,
     errors: input.errors.trim() || null,
+    one_on_one_status: input.oneOnOneStatus,
+    one_on_one_notes: input.oneOnOneNotes.trim() || null,
     audited_by: auditorId,
   }
 }
@@ -82,6 +100,12 @@ export async function addTaskAudit(input: TaskAuditInput, auditorId: string): Pr
 
 export async function updateTaskAudit(id: number, input: TaskAuditInput, auditorId: string): Promise<void> {
   const { error } = await supabase.from('task_audits').update(auditRow(input, auditorId)).eq('id', id)
+  if (error) throw auditError(error)
+}
+
+/** Marks an audit's 1:1 done or pending, leaving the rest of it as it is. */
+export async function setOneOnOneStatus(id: number, status: OneOnOneStatus): Promise<void> {
+  const { error } = await supabase.from('task_audits').update({ one_on_one_status: status }).eq('id', id)
   if (error) throw auditError(error)
 }
 

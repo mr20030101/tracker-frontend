@@ -46,6 +46,7 @@ const Support = page(() => import('./pages/Support'), 'Support')
 const Attendance = page(() => import('./pages/Attendance'), 'Attendance')
 const Announcements = page(() => import('./pages/Announcements'), 'Announcements')
 const Settings = page(() => import('./pages/Settings'), 'Settings')
+const DailyUpdates = page(() => import('./pages/DailyUpdates'), 'DailyUpdates')
 
 const pageFallback = <div className="flex h-64 items-center justify-center text-gray-400">Loading...</div>
 
@@ -98,6 +99,7 @@ function ProtectedLayout() {
         {switches.audits && auditsAllowed(user, team.program, team.loaded) && <Route path="/audits" element={<Audits />} />}
         {hubstaffAllowed(user, team.program, team.loaded) && <Route path="/hubstaff" element={<Hubstaff />} />}
         {isManager && <Route path="/team-reports" element={<TeamReports />} />}
+        {isManager && <Route path="/daily-updates" element={<DailyUpdates />} />}
         {isAdmin && <Route path="/activity-log" element={<ActivityLog />} />}
         {isAdmin && <Route path="/app-settings" element={<AppSettings />} />}
         {(isAdmin || user.role === 'lead') && <Route path="/billing" element={isAdmin ? <Billing /> : <MyBilling />} />}

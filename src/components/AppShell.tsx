@@ -27,6 +27,7 @@ import {
   LifeBuoy,
   BriefcaseBusiness,
   Timer,
+  NotebookPen,
 } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { prefersReducedMotion } from '../lib/motion'
@@ -108,6 +109,8 @@ function navSections(
         }] : []),
         // Leads and admins only: contributors file from their Dashboard and the attendance countdown.
         ...(isManager && attendanceEnabled ? [{ to: '/attendance', label: 'Attendance', icon: CalendarCheck }] : []),
+        // Leads write their EOD reports and overtime here; admins and team managers read them.
+        ...(isManager ? [{ to: '/daily-updates', label: 'Daily Updates', icon: NotebookPen }] : []),
         ...(hubstaff ? [{ to: '/hubstaff', label: 'Hubstaff', icon: Timer }] : []),
         { to: '/leaderboard', label: 'Leaderboard', icon: Trophy },
         { to: '/rewards', label: 'Rewards', icon: Gift },
@@ -205,6 +208,7 @@ const CRUMBS: Record<string, string> = {
   '/leaderboard': 'Leaderboard',
   '/rewards': 'Rewards',
   '/attendance': 'Attendance',
+  '/daily-updates': 'Daily Updates',
   '/task-log': 'Task Log',
   '/requests': 'Requests',
   '/feedback': 'Feedback',
