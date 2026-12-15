@@ -10,6 +10,7 @@ import {
   setTeamCtsTrainer,
   setTeamFeatures,
   setTeamAttendanceGform,
+  setTeamAttendancePhoto,
   setTeamMessaging,
   setTeamProgram,
   type TeamFeatures,
@@ -22,11 +23,19 @@ import { seesManyTeams } from '../lib/roles'
 
 // Leads and admins: what each team uses (a lead's own; every lead's for an admin), one row per team
 // with what each switch does explained once above. Each switch saves straight away.
-type TeamToggleKey = 'ctsEnabled' | 'attendanceEnabled' | 'attendancePublic' | 'attendanceGformEnabled' | 'backupFormEnabled' | 'messagingEnabled'
+type TeamToggleKey =
+  | 'ctsEnabled'
+  | 'attendanceEnabled'
+  | 'attendancePhotoEnabled'
+  | 'attendancePublic'
+  | 'attendanceGformEnabled'
+  | 'backupFormEnabled'
+  | 'messagingEnabled'
 
 const TEAM_TOGGLES: { key: TeamToggleKey; label: string }[] = [
   { key: 'ctsEnabled', label: 'CTS Form' },
   { key: 'attendanceEnabled', label: 'Attendance' },
+  { key: 'attendancePhotoEnabled', label: 'Photo' },
   { key: 'attendancePublic', label: 'Public' },
   { key: 'attendanceGformEnabled', label: 'Attend. form' },
   { key: 'backupFormEnabled', label: 'Backup form' },
@@ -45,6 +54,10 @@ const TEAM_LEGEND: { term: string; text: string }[] = [
   { term: 'Program', text: 'Bootcamp or RST. RST teams file extensions on the RST Task Extension Form instead of the Scale form, log each task\u2019s Density, Progress % and # of Frames, and export the Task Log in the RST task sheet\u2019s format. Set by an admin.' },
   { term: 'CTS Form', text: 'The CTS Form button and CTS column on the Dashboard, Task Log and profile.' },
   { term: 'Attendance', text: 'The Attendance page, form and countdown. Off, contributors can’t file it themselves.' },
+  {
+    term: 'Photo',
+    text: 'The photo step in the attendance form. Off, contributors file attendance without a photo, even when photos are required. Needs Attendance on. Set by an admin.',
+  },
   {
     term: 'Public',
     text: 'Contributors see who on the team filed today, with each person’s photo. Emails, Task IDs and screenshots stay private. Needs Attendance on.',
@@ -111,7 +124,7 @@ export function TeamSettings({ bare = false }: { bare?: boolean }) {
         <p className="text-sm text-gray-500">{isLoading ? 'Loading...' : 'No leads yet.'}</p>
       ) : (
         <div role="table" aria-label="Team features">
-          <div role="row" className="hidden border-b border-gray-200 pb-2 text-xs font-medium text-gray-500 md:grid md:grid-cols-12 md:gap-4">
+          <div role="row" className="hidden border-b border-gray-200 pb-2 text-xs font-medium text-gray-500 md:grid md:grid-cols-13 md:gap-4">
             <span role="columnheader" className="md:col-span-2">
               Team
             </span>
@@ -168,6 +181,7 @@ function TeamFeatureRow({
   const saveProgram = useMutation({ mutationFn: (next: TeamProgram) => setTeamProgram(leadId, next), onSettled })
   const saveMessaging = useMutation({ mutationFn: (next: boolean) => setTeamMessaging(leadId, next), onSettled })
   const saveGform = useMutation({ mutationFn: (next: boolean) => setTeamAttendanceGform(leadId, next), onSettled })
+  const savePhoto = useMutation({ mutationFn: (next: boolean) => setTeamAttendancePhoto(leadId, next), onSettled })
   const program = saveProgram.isPending && saveProgram.variables ? saveProgram.variables : features.program
 
   const shown: TeamFeatures = {
@@ -175,18 +189,20 @@ function TeamFeatureRow({
     backupFormEnabled: saveBackup.isPending && saveBackup.variables !== undefined ? saveBackup.variables : features.backupFormEnabled,
     messagingEnabled: saveMessaging.isPending && saveMessaging.variables !== undefined ? saveMessaging.variables : features.messagingEnabled,
     attendanceGformEnabled: saveGform.isPending && saveGform.variables !== undefined ? saveGform.variables : features.attendanceGformEnabled,
+    attendancePhotoEnabled: savePhoto.isPending && savePhoto.variables !== undefined ? savePhoto.variables : features.attendancePhotoEnabled,
   }
-  const error = save.error ?? saveBackup.error ?? saveProgram.error ?? saveMessaging.error ?? saveGform.error
+  const error = save.error ?? saveBackup.error ?? saveProgram.error ?? saveMessaging.error ?? saveGform.error ?? savePhoto.error
 
   const change = (key: TeamToggleKey, next: boolean) => {
     if (key === 'backupFormEnabled') saveBackup.mutate(next)
     else if (key === 'messagingEnabled') saveMessaging.mutate(next)
     else if (key === 'attendanceGformEnabled') saveGform.mutate(next)
+    else if (key === 'attendancePhotoEnabled') savePhoto.mutate(next)
     else save.mutate({ ...shown, [key]: next })
   }
 
   return (
-    <div role="row" className="grid grid-cols-1 gap-3 py-4 md:grid-cols-12 md:items-center md:gap-4 md:py-3">
+    <div role="row" className="grid grid-cols-1 gap-3 py-4 md:grid-cols-13 md:items-center md:gap-4 md:py-3">
       <div role="rowheader" className="min-w-0 md:col-span-2">
         <h3 className="truncate text-sm font-semibold text-gray-900">{title}</h3>
         {error && <div className="text-xs text-status-danger-text">{errorMessage(error, "Couldn't save.")}</div>}
@@ -222,9 +238,10 @@ function TeamFeatureRow({
               saveBackup.isPending ||
               saveMessaging.isPending ||
               saveGform.isPending ||
-              ((key === 'attendancePublic' || key === 'attendanceGformEnabled') && !shown.attendanceEnabled) ||
+              savePhoto.isPending ||
+              ((key === 'attendancePublic' || key === 'attendanceGformEnabled' || key === 'attendancePhotoEnabled') && !shown.attendanceEnabled) ||
               // Admins only: a lead sees their team's setting but can't change it.
-              (key === 'messagingEnabled' && !isAdmin)
+              ((key === 'messagingEnabled' || key === 'attendancePhotoEnabled') && !isAdmin)
             }
             label={`${label} for ${title}`}
           />
