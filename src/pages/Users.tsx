@@ -23,6 +23,7 @@ import { FilterBar, FilterField, SearchInput, SegmentedTabs, toolbarControlClass
 import { TeamSettings } from '../components/TeamSettings'
 import { BulkAssignProjectsModal, ProjectTags } from '../components/ProjectTags'
 import { fetchProjectLeads } from '../lib/cbProjects'
+import { fetchSameProgramLeads, moveContributor } from '../lib/moveContributor'
 import { BulkImportUsersModal } from '../components/BulkImportUsersModal'
 import { contributorPath } from '../lib/urlRef'
 import { usePageTitle } from '../lib/usePageTitle'
@@ -73,6 +74,8 @@ export function Users({ view = 'cbs' }: { view?: 'cbs' | 'leads' | 'managers' })
   const isTeamManager = currentUser?.role === 'team_manager'
   // Admins and team managers see many teams (a team manager, their program's: the database limits it).
   const managesMany = isAdmin || isTeamManager
+  // A lead can move their CBs to another lead in their program (Bootcamp or RST), and no further.
+  const isLead = currentUser?.role === 'lead'
   const roleOptions = isAdmin ? ROLE_OPTIONS : TEAM_MANAGER_ROLE_OPTIONS
   const pageTitle = view === 'cbs' ? 'Contributors' : view === 'managers' ? 'Team managers' : managesMany ? 'Leads' : 'Team settings'
   usePageTitle(pageTitle)
@@ -110,9 +113,18 @@ export function Users({ view = 'cbs' }: { view?: 'cbs' | 'leads' | 'managers' })
       ),
     [everyone, view],
   )
-  const leads = useMemo(() => (data ?? []).filter((u) => u.role === 'lead'), [data])
+  // A lead reads only their own team's profiles, so the leads they can move a CB to come from the database.
+  const { data: programLeads = [] } = useQuery({
+    queryKey: ['same-program-leads'],
+    queryFn: fetchSameProgramLeads,
+    enabled: isLead && view === 'cbs',
+  })
+  const leads = useMemo(() => (isLead ? programLeads : (data ?? []).filter((u) => u.role === 'lead')), [isLead, programLeads, data])
   const leadOptions = useMemo(() => leads.map((lead) => ({ value: lead.id, label: lead.name })), [leads])
-  const leadNameById = useMemo(() => new Map((data ?? []).map((u) => [u.id, u.name])), [data])
+  const leadNameById = useMemo(
+    () => new Map([...programLeads, ...(data ?? [])].map((u) => [u.id, u.name])),
+    [programLeads, data],
+  )
   // On the Leads page: each lead's contributors (active, online now, disabled) and projects.
   const teamByLead = useMemo(() => {
     const teams = new Map<string, { active: number; online: number; disabled: number }>()
@@ -245,6 +257,40 @@ export function Users({ view = 'cbs' }: { view?: 'cbs' | 'leads' | 'managers' })
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['users'] }),
     onError: (mutationError: Error) => notifyError(mutationError, 'Could not change that lead.'),
   })
+
+  const moveMutation = useMutation({
+    mutationFn: async ({ user, leadId }: { user: User; leadId: string }) => moveContributor(user.id, leadId),
+    onSuccess: (_result, { user, leadId }) => {
+      queryClient.invalidateQueries({ queryKey: ['users'] })
+      setNotice({ tone: 'success', text: `Moved ${user.name} to ${leadNameById.get(leadId) ?? 'another lead'}'s team.` })
+    },
+    onError: (mutationError: Error) => notifyError(mutationError, 'Could not move that contributor.'),
+  })
+
+  // Once moved, the CB leaves the lead's list (they can't move them back themselves), so ask first.
+  async function confirmMove(users: User[], leadId: string) {
+    const leadName = leadNameById.get(leadId) ?? 'that lead'
+    const who = users.length === 1 ? users[0].name : plural(users.length, 'contributor')
+    return confirmDialog(
+      `Move ${who} to ${leadName}'s team? They'll leave your team and this list, and only ${leadName} or an admin can move them back.`,
+      { confirmLabel: 'Move' },
+    )
+  }
+
+  async function moveOne(user: User, leadId: string) {
+    if (!leadId || leadId === user.lead_id) return
+    if (await confirmMove([user], leadId)) moveMutation.mutate({ user, leadId })
+  }
+
+  async function bulkMove(leadId: string) {
+    const users = (data ?? []).filter((u) => selectedIds.includes(u.id))
+    if (!leadId || !(await confirmMove(users, leadId))) return
+    bulkMutation.mutate({
+      ids: selectedIds,
+      label: `Moved to ${leadNameById.get(leadId) ?? 'another lead'}'s team:`,
+      apply: (id) => moveContributor(id, leadId),
+    })
+  }
 
   const toggleActiveMutation = useMutation({
     mutationFn: async ({ id, isActive }: { id: string; isActive: boolean }) =>
@@ -544,7 +590,9 @@ export function Users({ view = 'cbs' }: { view?: 'cbs' | 'leads' | 'managers' })
                     return (
                       <Combobox
                         value={u.lead_id ?? ''}
-                        onChange={(leadId) => leadMutation.mutate({ id: u.id, leadId: leadId || null })}
+                        onChange={(leadId) =>
+                          isLead ? void moveOne(u, leadId) : leadMutation.mutate({ id: u.id, leadId: leadId || null })
+                        }
                         options={leadOptions.filter((lead) => lead.value !== u.id)}
                         placeholder="Search leads..."
                         className="max-w-40"
@@ -706,7 +754,7 @@ export function Users({ view = 'cbs' }: { view?: 'cbs' | 'leads' | 'managers' })
         },
       },
     ],
-    [isAdmin, managesMany, roleOptions, programMutation, programSize, view, leadOptions, leadNameById, teamByLead, projectNamesByLead, sessionFlagById, currentUser, roleMutation, leadMutation, toggleActiveMutation, deleteMutation],
+    [isAdmin, managesMany, roleOptions, programMutation, programSize, view, leadOptions, leadNameById, teamByLead, projectNamesByLead, sessionFlagById, currentUser, roleMutation, leadMutation, isLead, moveMutation, toggleActiveMutation, deleteMutation],
   )
 
   const bulkBusy = bulkMutation.isPending
@@ -843,6 +891,17 @@ export function Users({ view = 'cbs' }: { view?: 'cbs' | 'leads' | 'managers' })
               onChange={(value) => bulkSetLead(value === '__none__' ? null : value)}
               // A team manager's contributors always have a lead in their program.
               options={[...(isAdmin ? [{ value: '__none__', label: '— No lead —' }] : []), ...leadOptions]}
+              className={bulkSelectClass}
+            />
+          )}
+          {isLead && view === 'cbs' && (
+            <Select
+              value=""
+              placeholder="Move to lead..."
+              aria-label="Move selected contributors to another lead"
+              disabled={bulkBusy}
+              onChange={(value) => void bulkMove(value)}
+              options={leadOptions.filter((lead) => lead.value !== currentUser?.id)}
               className={bulkSelectClass}
             />
           )}

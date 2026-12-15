@@ -14,6 +14,14 @@ each stretch of work by the date it shipped.
 
 ## Unreleased
 
+### Added
+
+- **Leads can move a CB to another lead in their program.** On **Contributors**, a lead's **Lead** picker now lists the other active leads in their program: Bootcamp leads see Bootcamp leads, and RST leads see RST leads. Leads from the other program never appear. Pick a lead to move that CB to their team, after a confirmation. To move several at once, select them and use **Move to lead...**. A moved CB leaves your list, and only their new lead or an admin can move them back. Each move is recorded in the Activity Log. Needs the `20261218_lead_transfer_cbs.sql` migration.
+
+### Fixed
+
+- **A lead can no longer move a CB outside their program.** The database now refuses a lead who sets a CB's lead to someone in the other program, to a disabled lead, or to no lead at all, even by writing it directly.
+
 ## 14.1.0 — 2026-12-15
 
 ### Added
