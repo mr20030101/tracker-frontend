@@ -14,6 +14,8 @@ each stretch of work by the date it shipped.
 
 ## Unreleased
 
+## 14.0.0 — 2026-12-15
+
 ### Changed
 
 - **Billing is right under Dashboard in the menu.** Leads and admins now find **Billing** at the top of the menu, under **Dashboard**, instead of near the bottom under Team.
