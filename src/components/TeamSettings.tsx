@@ -32,6 +32,9 @@ type TeamToggleKey =
   | 'backupFormEnabled'
   | 'messagingEnabled'
 
+// Admin-only switches that leads and team managers don't see at all.
+const ADMIN_ONLY_TOGGLES: TeamToggleKey[] = ['attendancePhotoEnabled']
+
 const TEAM_TOGGLES: { key: TeamToggleKey; label: string }[] = [
   { key: 'ctsEnabled', label: 'CTS Form' },
   { key: 'attendanceEnabled', label: 'Attendance' },
@@ -41,6 +44,8 @@ const TEAM_TOGGLES: { key: TeamToggleKey; label: string }[] = [
   { key: 'backupFormEnabled', label: 'Backup form' },
   { key: 'messagingEnabled', label: 'Messaging' },
 ]
+
+const teamToggles = (isAdmin: boolean) => TEAM_TOGGLES.filter(({ key }) => isAdmin || !ADMIN_ONLY_TOGGLES.includes(key))
 
 // A team nobody has changed a setting for: the defaults, with messaging off (20261110_messaging_off_all.sql).
 const NO_SETTINGS_YET: TeamFeatures = { ...ALL_FEATURES_ON, messagingEnabled: false }
@@ -56,7 +61,7 @@ const TEAM_LEGEND: { term: string; text: string }[] = [
   { term: 'Attendance', text: 'The Attendance page, form and countdown. Off, contributors can’t file it themselves.' },
   {
     term: 'Photo',
-    text: 'The photo step in the attendance form. Off, contributors file attendance without a photo, even when photos are required. Needs Attendance on. Set by an admin.',
+    text: 'The photo step in the attendance form. Off, contributors file attendance without a photo, even when photos are required. Needs Attendance on. Only admins see this.',
   },
   {
     term: 'Public',
@@ -85,6 +90,7 @@ export function TeamSettings({ bare = false }: { bare?: boolean }) {
   const { user } = useAuth()
   // Program and chat stay admin-only; a team manager sees every team in their program.
   const isAdmin = user?.role === 'admin'
+  const toggles = teamToggles(isAdmin)
   const managesMany = seesManyTeams(user?.role)
   const { data: leads = [] } = useQuery({
     queryKey: ['settings-team-leads'],
@@ -111,7 +117,7 @@ export function TeamSettings({ bare = false }: { bare?: boolean }) {
       <details className="mb-4 rounded-md bg-gray-50 px-4 py-2 text-xs">
         <summary className="cursor-pointer py-1 font-medium text-gray-700 pointer-coarse:min-h-11">What each setting does</summary>
       <dl className="grid gap-x-8 gap-y-2 pb-2 pt-1 sm:grid-cols-2">
-        {TEAM_LEGEND.map(({ term, text }) => (
+        {TEAM_LEGEND.filter(({ term }) => isAdmin || term !== 'Photo').map(({ term, text }) => (
           <div key={term} className="text-xs leading-5">
             <dt className="inline font-semibold text-gray-800">{term}</dt>
             <dd className="inline text-gray-500"> — {text}</dd>
@@ -124,14 +130,14 @@ export function TeamSettings({ bare = false }: { bare?: boolean }) {
         <p className="text-sm text-gray-500">{isLoading ? 'Loading...' : 'No leads yet.'}</p>
       ) : (
         <div role="table" aria-label="Team features">
-          <div role="row" className="hidden border-b border-gray-200 pb-2 text-xs font-medium text-gray-500 md:grid md:grid-cols-13 md:gap-4">
+          <div role="row" className={`hidden border-b border-gray-200 pb-2 text-xs font-medium text-gray-500 md:grid md:gap-4 ${isAdmin ? 'md:grid-cols-13' : 'md:grid-cols-12'}`}>
             <span role="columnheader" className="md:col-span-2">
               Team
             </span>
             <span role="columnheader" className="md:col-span-2">
               Program
             </span>
-            {TEAM_TOGGLES.map(({ key, label }) => (
+            {toggles.map(({ key, label }) => (
               <span key={key} role="columnheader" className="md:col-span-1">
                 {label}
               </span>
@@ -202,7 +208,7 @@ function TeamFeatureRow({
   }
 
   return (
-    <div role="row" className="grid grid-cols-1 gap-3 py-4 md:grid-cols-13 md:items-center md:gap-4 md:py-3">
+    <div role="row" className={`grid grid-cols-1 gap-3 py-4 md:items-center md:gap-4 md:py-3 ${isAdmin ? 'md:grid-cols-13' : 'md:grid-cols-12'}`}>
       <div role="rowheader" className="min-w-0 md:col-span-2">
         <h3 className="truncate text-sm font-semibold text-gray-900">{title}</h3>
         {error && <div className="text-xs text-status-danger-text">{errorMessage(error, "Couldn't save.")}</div>}
@@ -224,7 +230,7 @@ function TeamFeatureRow({
           <span className="text-sm text-gray-800">{program === 'rst' ? 'RST' : 'Bootcamp'}</span>
         )}
       </div>
-      {TEAM_TOGGLES.map(({ key, label }) => (
+      {teamToggles(isAdmin).map(({ key, label }) => (
         <div key={key} role="cell" className="flex items-center justify-between gap-4 md:col-span-1 md:justify-start">
           <span aria-hidden className="text-sm text-gray-700 md:hidden">
             {label}

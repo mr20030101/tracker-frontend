@@ -92,6 +92,20 @@ function navSections(
       label: 'Overview',
       items: [
         { to: '/', label: 'Dashboard', icon: LayoutDashboard },
+        // Right under Dashboard, so a lead sees what they owe straight away. Billing is between the
+        // admins and each lead; team managers and contributors have no bills.
+        ...(isManager && role !== 'team_manager' ? [{
+          to: '/billing',
+          label: 'Billing',
+          icon: ReceiptText,
+          badge: unpaidBills,
+          urgent: overdueBills,
+          badgeTitle: billsAreReports
+            ? `${unpaidBills} payment${unpaidBills === 1 ? '' : 's'} to confirm`
+            : overdueBills
+              ? 'Your Supabase share is overdue'
+              : `${unpaidBills} unpaid Supabase bill${unpaidBills === 1 ? '' : 's'}`,
+        }] : []),
         // Leads and admins only: contributors file from their Dashboard and the attendance countdown.
         ...(isManager && attendanceEnabled ? [{ to: '/attendance', label: 'Attendance', icon: CalendarCheck }] : []),
         ...(hubstaff ? [{ to: '/hubstaff', label: 'Hubstaff', icon: Timer }] : []),
@@ -145,19 +159,6 @@ function navSections(
           { to: '/leads', label: seesManyTeams(role) ? 'Leads' : 'Team settings', icon: UserCog },
           { to: '/projects', label: 'Projects', icon: FolderKanban },
           ...(switches.hiring ? [{ to: '/hiring', label: 'Hiring', icon: UserPlus }] : []),
-          // Billing is between the admins and each lead; team managers have no bills.
-          ...(role === 'team_manager' ? [] : [{
-            to: '/billing',
-            label: 'Billing',
-            icon: ReceiptText,
-            badge: unpaidBills,
-            urgent: overdueBills,
-            badgeTitle: billsAreReports
-              ? `${unpaidBills} payment${unpaidBills === 1 ? '' : 's'} to confirm`
-              : overdueBills
-                ? 'Your Supabase share is overdue'
-                : `${unpaidBills} unpaid Supabase bill${unpaidBills === 1 ? '' : 's'}`,
-          }]),
           ...(isAdmin ? [{ to: '/app-settings', label: 'App Settings', icon: SlidersHorizontal }] : []),
         ]
         : [
