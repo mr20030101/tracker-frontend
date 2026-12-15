@@ -14,6 +14,11 @@ each stretch of work by the date it shipped.
 
 ## Unreleased
 
+### Changed
+
+- **Billing is right under Dashboard in the menu.** Leads and admins now find **Billing** at the top of the menu, under **Dashboard**, instead of near the bottom under Team.
+- **Only admins see the Photo switch.** In **Team settings**, leads and team managers no longer see the **Photo** column. Admins still turn the attendance photo on or off for each team.
+
 ## 13.1.0 — 2026-12-15
 
 ### Added
