@@ -14,6 +14,8 @@ each stretch of work by the date it shipped.
 
 ## Unreleased
 
+## 14.1.0 — 2026-12-15
+
 ### Added
 
 - **Daily Updates for leads.** Leads have a new **Daily Updates** page under **Dashboard** with a month calendar of their EOD reports and overtime. Pick a day to write that day's EOD report or log overtime (hours and what you worked on), for today or an earlier day. The calendar runs Tuesday to Monday, so the rest days, Sunday and Monday, sit together at the end of each week, shaded. Each day shows whether its EOD is in, flags a workday without one, and shows any overtime hours. The month's totals sit above the calendar. Admins and team managers open the same page, pick a lead and read their updates. Needs the `20261216_lead_daily_updates.sql` migration.
