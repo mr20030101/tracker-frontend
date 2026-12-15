@@ -1,7 +1,7 @@
 import { useId, useState } from 'react'
-import { Save, Trash2, X } from 'lucide-react'
+import { CircleCheck, Clock, Save, Trash2, X } from 'lucide-react'
 import { errorMessage } from '../lib/api'
-import { AUDIT_SCORES, type TaskAudit, type TaskAuditInput } from '../lib/taskAudits'
+import { AUDIT_SCORES, type OneOnOneStatus, type TaskAudit, type TaskAuditInput } from '../lib/taskAudits'
 import { Modal } from './Modal'
 import { Select } from './Select'
 
@@ -52,6 +52,8 @@ export function AuditEntryModal({
     projectId: existing?.project_id ? String(existing.project_id) : projects.length === 1 ? String(projects[0].id) : '',
     score: existing?.score ?? 0,
     errors: existing?.errors ?? '',
+    oneOnOneStatus: (existing?.one_on_one_status ?? 'pending') as OneOnOneStatus,
+    oneOnOneNotes: existing?.one_on_one_notes ?? '',
   })
 
   const complete = form.cbName.trim() !== '' && form.taskId.trim() !== '' && form.projectId !== '' && form.score > 0
@@ -64,7 +66,15 @@ export function AuditEntryModal({
         onSubmit={(e) => {
           e.preventDefault()
           if (!complete) return
-          onSave({ cbName: form.cbName, taskId: form.taskId, projectId: Number(form.projectId), score: form.score, errors: form.errors })
+          onSave({
+            cbName: form.cbName,
+            taskId: form.taskId,
+            projectId: Number(form.projectId),
+            score: form.score,
+            errors: form.errors,
+            oneOnOneStatus: form.oneOnOneStatus,
+            oneOnOneNotes: form.oneOnOneNotes,
+          })
         }}
       >
         <div>
@@ -160,6 +170,53 @@ export function AuditEntryModal({
             Only admins and the project's leads see audits.
             {existing?.auditor && ` Last saved by ${existing.auditor.name}, ${new Date(existing.updated_at).toLocaleString()}.`}
           </div>
+        </div>
+
+        <div className="rounded-xl border border-gray-100 p-4">
+          <span className={labelClass}>Coaching {form.cbName.trim() || 'the person audited'}</span>
+          <p className="mb-2.5 text-xs text-gray-500">Every audit needs a coaching session to go over it with them. Mark it coached once you've talked it through.</p>
+          <div role="radiogroup" aria-label="Coaching status" className="grid grid-cols-2 gap-2">
+            {(
+              [
+                { value: 'pending', label: 'To coach', icon: Clock, tone: 'border-status-warning-text bg-status-warning-bg text-status-warning-text' },
+                { value: 'done', label: 'Coached', icon: CircleCheck, tone: 'border-status-success-text bg-status-success-bg text-status-success-text' },
+              ] as const
+            ).map(({ value, label, icon: Icon, tone }) => {
+              const chosen = form.oneOnOneStatus === value
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  role="radio"
+                  aria-checked={chosen}
+                  onClick={() => setForm({ ...form, oneOnOneStatus: value })}
+                  className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-medium ${
+                    chosen ? tone : 'border-gray-200 text-gray-600 hover:bg-gray-50'
+                  }`}
+                >
+                  <Icon className="h-4 w-4" aria-hidden />
+                  {label}
+                </button>
+              )
+            })}
+          </div>
+          {existing?.one_on_one_status === 'done' && existing.one_on_one_at && form.oneOnOneStatus === 'done' && (
+            <div className="mt-1.5 text-xs text-gray-500">
+              Marked coached{existing.one_on_one_marker ? ` by ${existing.one_on_one_marker.name}` : ''}, {new Date(existing.one_on_one_at).toLocaleString()}.
+            </div>
+          )}
+          <label htmlFor="audit-one-on-one-notes" className={`${labelClass} mt-3`}>
+            Coaching notes <span className="font-normal text-gray-400">(optional)</span>
+          </label>
+          <textarea
+            id="audit-one-on-one-notes"
+            rows={3}
+            maxLength={2000}
+            value={form.oneOnOneNotes}
+            onChange={(e) => setForm({ ...form, oneOnOneNotes: e.target.value })}
+            placeholder="What you went over, what they'll do differently"
+            className={fieldClass}
+          />
         </div>
 
         {Boolean(error) && <div className="text-sm text-status-danger-text">{errorMessage(error, 'Could not save this audit.')}</div>}
