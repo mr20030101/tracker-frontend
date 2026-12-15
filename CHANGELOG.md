@@ -14,6 +14,8 @@ each stretch of work by the date it shipped.
 
 ## Unreleased
 
+## 13.1.0 — 2026-12-15
+
 ### Added
 
 - **Turn the attendance photo on or off per team.** In **Settings → Team**, admins have a new **Photo** switch for each team. Off, that team's contributors file attendance without the photo step, even when **Require attendance photo** is on. Leads can see the switch but only an admin can change it. It's on for every team until an admin turns it off. Needs the `20261215_team_attendance_photo.sql` migration.
