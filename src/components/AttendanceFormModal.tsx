@@ -21,6 +21,7 @@ import { confirmDialog } from '../lib/dialog'
 import { fetchAttendancePhotoRequired, ReusedPhotoError, sendAttendanceToGoogleForm, uploadAttendancePhoto } from '../lib/attendancePhoto'
 import { CameraCapture } from './CameraCapture'
 import { useAttendancePhoto } from '../lib/useAttendancePhoto'
+import { useTeamFeatures } from '../lib/teamFeatures'
 import { contributorPath } from '../lib/urlRef'
 import { fromISODate, todayIso } from '../lib/week'
 import { Modal } from './Modal'
@@ -72,7 +73,11 @@ export function AttendanceFormModal({
   const { url: savedPhotoUrl, error: savedPhotoError } = useAttendancePhoto(existing?.photo_ref, support)
   const [photoExpanded, setPhotoExpanded] = useState(false)
   const [retaking, setRetaking] = useState(false)
-  const showCamera = !support && (!hasPhoto || retaking)
+  // An admin can turn the photo off for a team, which drops the photo step. Until the team's setting
+  // loads the step stays, so it doesn't flash away; file_attendance() enforces the real setting.
+  const team = useTeamFeatures(support ? null : person.id)
+  const askForPhoto = !support && (!team.loaded || team.attendancePhotoEnabled)
+  const showCamera = askForPhoto && (!hasPhoto || retaking)
   // When the photo is required, filing for the first time means taking one before saving. Retaking
   // can always fall back to "Keep current photo".
   const waitingForPhoto = photoRequired && showCamera && !photo
@@ -100,7 +105,7 @@ export function AttendanceFormModal({
 
   const saveMutation = useMutation({
     mutationFn: async () => {
-      const photoRef = photo ? await uploadAttendancePhoto(photo) : null
+      const photoRef = photo && askForPhoto ? await uploadAttendancePhoto(photo) : null
       await fileAttendance({
         userId: person.id,
         date,
@@ -134,7 +139,7 @@ export function AttendanceFormModal({
     },
   })
 
-  const steps: Step[] = support ? ['hours', 'status', 'review'] : ['photo', 'hours', 'status', 'review']
+  const steps: Step[] = askForPhoto ? ['photo', 'hours', 'status', 'review'] : ['hours', 'status', 'review']
   const [stepIndex, setStepIndex] = useState(0)
   const step = steps[stepIndex]
   const isLast = stepIndex === steps.length - 1
@@ -397,7 +402,7 @@ export function AttendanceFormModal({
           <div className="flex flex-col gap-3 text-sm">
             <p className="text-gray-600">Check your answers, then {existing ? 'save' : 'submit'}. One entry a day.</p>
             <div className="flex flex-col gap-4 rounded-lg bg-gray-50 p-3 sm:flex-row">
-              {!support && (
+              {askForPhoto && (
                 <button
                   type="button"
                   onClick={() => goTo(steps.indexOf('photo'))}

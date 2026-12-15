@@ -18,6 +18,8 @@ export interface TeamFeatures {
   messagingEnabled: boolean
   // Filed attendance goes to the attendance Google Form (20261111_team_attendance_gform.sql). On by default.
   attendanceGformEnabled: boolean
+  // The attendance form's photo step (20261215_team_attendance_photo.sql). On by default; set by an admin.
+  attendancePhotoEnabled: boolean
 }
 
 export type TeamProgram = 'bootcamp' | 'rst'
@@ -48,6 +50,7 @@ interface TeamFeaturesRow {
   program: TeamProgram | null
   messaging_enabled: boolean | null
   attendance_gform_enabled: boolean | null
+  attendance_photo_enabled: boolean | null
 }
 
 const fromRow = (r: TeamFeaturesRow): TeamFeatures => ({
@@ -59,6 +62,7 @@ const fromRow = (r: TeamFeaturesRow): TeamFeatures => ({
   program: r.program ?? 'bootcamp',
   messagingEnabled: r.messaging_enabled ?? true,
   attendanceGformEnabled: r.attendance_gform_enabled ?? true,
+  attendancePhotoEnabled: r.attendance_photo_enabled ?? true,
 })
 
 export const ALL_FEATURES_ON: TeamFeatures = {
@@ -70,6 +74,7 @@ export const ALL_FEATURES_ON: TeamFeatures = {
   program: 'bootcamp',
   messagingEnabled: true,
   attendanceGformEnabled: true,
+  attendancePhotoEnabled: true,
 }
 
 /** The features of one person's team: a contributor's lead's, or a lead's own. All on for an admin. */
@@ -123,6 +128,12 @@ export async function setTeamAttendanceGform(leadId: string, enabled: boolean): 
   if (error) throw error
 }
 
+/** Turns a team's attendance photo step on or off (admins only). */
+export async function setTeamAttendancePhoto(leadId: string, enabled: boolean): Promise<void> {
+  const { error } = await supabase.rpc('set_team_attendance_photo', { p_lead_id: leadId, p_enabled: enabled })
+  if (error) throw error
+}
+
 /** Moves a team to Bootcamp or RST (admins only). */
 export async function setTeamProgram(leadId: string, program: TeamProgram): Promise<void> {
   const { error } = await supabase.rpc('set_team_program', { p_lead_id: leadId, p_program: program })
@@ -138,6 +149,7 @@ const ALL_FEATURES_OFF: TeamFeatures = {
   program: 'bootcamp',
   messagingEnabled: false,
   attendanceGformEnabled: false,
+  attendancePhotoEnabled: false,
 }
 
 /**
