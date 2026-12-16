@@ -14,6 +14,8 @@ each stretch of work by the date it shipped.
 
 ## Unreleased
 
+## 14.3.0 — 2026-12-16
+
 ### Added
 
 - **Christmas theme.** **Settings → Appearance** has a new **Christmas** theme: Santa red and pine green, with a red sidebar, a candy-cane stripe along the top, gold links, light snow falling behind the page and a red-nosed reindeer galloping across the screen every so often. If your device is set to reduce motion, the snow stays still and the reindeer stays away. It's now the default: anyone who hasn't picked a theme gets it. If you picked a theme before, you keep it. Pick **System** to follow your device's light or dark setting again.
