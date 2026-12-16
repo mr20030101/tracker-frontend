@@ -526,7 +526,7 @@ function AppearanceSection() {
     { value: 'dark' as const, label: 'Dark', hint: 'Always dark', icon: Moon },
     { value: 'black' as const, label: 'Black', hint: 'Pure black, easy on OLED screens', icon: MoonStar },
     { value: 'neon' as const, label: 'Neon', hint: 'Dark with neon green', icon: Zap },
-    { value: 'christmas' as const, label: 'Christmas', hint: 'Santa red and pine green, with snow and a reindeer', icon: TreePine },
+    { value: 'christmas' as const, label: 'Christmas', hint: 'Santa red and pine green, with snow', icon: TreePine },
   ]
 
   return (

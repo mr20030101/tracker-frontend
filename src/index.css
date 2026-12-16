@@ -294,7 +294,7 @@ main h1 {
 }
 
 /* Christmas: deep pine green, Santa-red buttons and sidebar, gold links, snow-white text, a
-   candy-cane stripe along the top, light snowfall and a reindeer galloping past now and then. */
+   candy-cane stripe along the top and light snowfall. */
 :root[data-theme][data-palette='christmas'] {
   --color-white: #11241a;
   --color-gray-50: #0b1a12;
@@ -382,42 +382,9 @@ main h1 {
   }
 }
 
-/* A reindeer gallops across the top of the screen for about 10 seconds every 45 (its legs and nose
-   animate inside the SVG). Clicks go through it, and it passes under menus and dialogs (z-50 and up). */
-:root[data-palette='christmas'] body::after {
-  content: '';
-  position: fixed;
-  top: 14%;
-  left: 0;
-  z-index: 45;
-  width: 110px;
-  height: 88px;
-  pointer-events: none;
-  background: url('/images/christmas/reindeer.svg') no-repeat center / contain;
-  transform: translate3d(-150px, 0, 0);
-  animation: reindeer-run 45s linear 3s infinite;
-}
-
-@keyframes reindeer-run {
-  0% {
-    transform: translate3d(-150px, 24px, 0) rotate(-4deg);
-  }
-  11% {
-    transform: translate3d(calc(50vw - 55px), -16px, 0) rotate(0deg);
-  }
-  22%,
-  100% {
-    transform: translate3d(calc(100vw + 40px), 18px, 0) rotate(4deg);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   :root[data-palette='christmas'] body::before {
     animation: none;
-  }
-
-  :root[data-palette='christmas'] body::after {
-    display: none;
   }
 }
 
