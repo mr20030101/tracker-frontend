@@ -5,15 +5,19 @@
     <script>
       (function () {
         try {
+          // Same as src/lib/theme.tsx: the stored pick, else DEFAULT_THEME_CHOICE ('christmas').
+          var themes = ['light', 'dark', 'black', 'neon', 'christmas']
           var stored = localStorage.getItem('theme')
+          var choice = stored === 'system' || themes.indexOf(stored) !== -1 ? stored : 'christmas'
           var theme =
-            stored === 'light' || stored === 'dark' || stored === 'black' || stored === 'neon'
-              ? stored
+            choice !== 'system'
+              ? choice
               : window.matchMedia('(prefers-color-scheme: dark)').matches
                 ? 'dark'
                 : 'light'
           document.documentElement.setAttribute('data-theme', theme === 'light' ? 'light' : 'dark')
-          if (theme === 'black' || theme === 'neon') document.documentElement.setAttribute('data-palette', theme)
+          if (theme === 'black' || theme === 'neon' || theme === 'christmas')
+            document.documentElement.setAttribute('data-palette', theme)
         } catch (e) {}
       })()
     </script>
