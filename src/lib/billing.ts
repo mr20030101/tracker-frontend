@@ -168,6 +168,16 @@ export async function startBillingMonth(
   return data as number
 }
 
+/**
+ * Splits a started month's Supabase bill equally again across every lead already on it, paid or not
+ * (20261219_recalculate_billing.sql). Returns how many leads it was split across.
+ */
+export async function recalculateBillingMonth(month: string): Promise<number> {
+  const { data, error } = await supabase.rpc('recalculate_billing_month', { p_month: month })
+  if (error) throw error
+  return data as number
+}
+
 export async function setLeadBillAmount(month: string, leadId: string, amount: number): Promise<void> {
   const { error } = await supabase.rpc('set_lead_bill_amount', { p_month: month, p_lead_id: leadId, p_amount: amount })
   if (error) throw error

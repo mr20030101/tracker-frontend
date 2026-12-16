@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react'
 import { StackTable } from '../components/StackTable'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, ChevronLeft, ExternalLink, FileText, Upload, ChevronRight, CircleAlert, Pencil, Plus, ReceiptText, Trash2, Undo2, X } from 'lucide-react'
+import { Calculator, Check, ChevronLeft, ExternalLink, FileText, Upload, ChevronRight, CircleAlert, Pencil, Plus, ReceiptText, Trash2, Undo2, X } from 'lucide-react'
 import { FoldText } from '../components/FoldText'
 import { Avatar } from '../components/Avatar'
 import { BillStatusBadge } from '../components/BillStatusBadge'
@@ -37,6 +37,7 @@ import {
   monthLabel,
   monthOf,
   parseAmount,
+  recalculateBillingMonth,
   paypalLink,
   paymentMethodLabel,
   paypalMeName,
@@ -283,6 +284,28 @@ export function Billing() {
     }
   }
 
+  // Splits the month's Supabase bill equally again across the leads on it, paid ones included.
+  async function recalculate() {
+    if (!billingMonth || bills.length === 0) return
+    const share = Math.round((billingMonth.supabaseAmount / bills.length) * 100) / 100
+    const paid = bills.filter((bill) => bill.paidAt || bill.reportedPaidAt).length
+    const ok = await confirmDialog(
+      `Split the ${formatMoney(billingMonth.supabaseAmount, currency)} Supabase bill equally across the ${bills.length} lead${bills.length === 1 ? '' : 's'} on ${monthLabel(month)}: ${formatMoney(share, currency)} each.` +
+        (paid > 0
+          ? ` ${paid} of them ${paid === 1 ? 'has' : 'have'} already paid or reported paying. Their share changes too and they stay marked as paid, so check whether anyone owes a difference.`
+          : ''),
+      { title: 'Recalculate shares?', confirmLabel: 'Recalculate' },
+    )
+    if (!ok) return
+    try {
+      await recalculateBillingMonth(month)
+      setActionError('')
+      await refresh()
+    } catch (err) {
+      setActionError(errorMessage(err, 'Could not recalculate the shares.'))
+    }
+  }
+
   async function remove(bill: LeadBill) {
     const name = leadById.get(bill.leadId)?.name ?? 'this lead'
     const ok = await confirmDialog(`Take ${name} off the ${monthLabel(bill.month)} bill? Their share and paid status are deleted.`, {
@@ -404,6 +427,12 @@ export function Billing() {
                   <Pencil className="h-3.5 w-3.5" aria-hidden />
                   {billingMonth.invoicePath ? 'Edit' : 'Edit or attach invoice'}
                 </button>
+                {bills.length > 0 && (
+                  <button type="button" onClick={recalculate} className="inline-flex items-center gap-1 text-xs font-medium text-gray-500 underline">
+                    <Calculator className="h-3.5 w-3.5" aria-hidden />
+                    Recalculate shares
+                  </button>
+                )}
                 {billingMonth.invoicePath && (
                   <button
                     type="button"
@@ -758,7 +787,7 @@ function MonthModal({
   return (
     <Modal title={`${monthLabel(month)} Supabase bill`} onClose={onClose}>
       <form onSubmit={submit} className="flex flex-col gap-3" noValidate>
-        <p className="text-sm text-gray-500">This doesn't change the leads' shares; change those one by one.</p>
+        <p className="text-sm text-gray-500">This doesn't change the leads' shares. To split a new amount equally, use Recalculate shares afterwards.</p>
         <InvoicePicker invoice={invoice} onChange={pickInvoice} />
         {initial.hasInvoice && !invoice && <p className="-mt-2 text-xs text-gray-400">Uploading another invoice replaces the one attached.</p>}
         <div className="flex gap-2">
