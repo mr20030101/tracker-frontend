@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type R
 import { FoldText } from '../components/FoldText'
 import { useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Camera, Check, Eye, EyeOff, KeyRound, Lock, Mic, MicOff, Monitor, Moon, MoonStar, Palette, PhoneCall, Save, Sun, Undo2, UserRound, Volume2, Zap, type LucideIcon } from 'lucide-react'
+import { Camera, Check, Eye, EyeOff, KeyRound, Lock, Mic, MicOff, Monitor, Moon, MoonStar, Palette, PhoneCall, Save, Sun, TreePine, Undo2, UserRound, Volume2, Zap, type LucideIcon } from 'lucide-react'
 import { supabase } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useCall } from '../lib/call'
@@ -484,15 +484,17 @@ const LIGHT_PALETTE = { page: '#ede6d8', header: '#fbf8f2', card: '#fbf8f2', lin
 const DARK_PALETTE = { page: '#12141a', header: '#1a1d24', card: '#1a1d24', line: '#2b2f39', text: '#3c4150', accent: '#d4a017' }
 const BLACK_PALETTE = { page: '#000000', header: '#0a0a0a', card: '#0a0a0a', line: '#262626', text: '#3a3a3a', accent: '#d4a017' }
 const NEON_PALETTE = { page: '#050706', header: '#0e120f', card: '#0e120f', line: '#1e2620', text: '#2d382f', accent: '#39ff14' }
-const PALETTES = { light: LIGHT_PALETTE, dark: DARK_PALETTE, black: BLACK_PALETTE, neon: NEON_PALETTE }
-type ThemePalette = typeof LIGHT_PALETTE
+// Christmas also paints its sidebar Santa red, with a snow-white pill.
+const CHRISTMAS_PALETTE = { page: '#0b1a12', header: '#11241a', card: '#11241a', line: '#1f3a28', text: '#2e4c37', accent: '#d63a30', sidebar: '#a31f1d', sidebarAccent: '#fbf8f2' }
+const PALETTES = { light: LIGHT_PALETTE, dark: DARK_PALETTE, black: BLACK_PALETTE, neon: NEON_PALETTE, christmas: CHRISTMAS_PALETTE }
+type ThemePalette = typeof LIGHT_PALETTE & { sidebar?: string; sidebarAccent?: string }
 
 // A small picture of the tracker: the black sidebar, the header, a heading and two cards.
 function ThemePicture({ palette }: { palette: ThemePalette }) {
   return (
     <div className="flex h-full w-full" style={{ background: palette.page }}>
-      <div className="flex w-[18%] flex-col gap-1.5 bg-[#0b0c0f] p-2">
-        <div className="h-2 w-3/4 rounded-full" style={{ background: palette.accent }} />
+      <div className="flex w-[18%] flex-col gap-1.5 p-2" style={{ background: palette.sidebar ?? '#0b0c0f' }}>
+        <div className="h-2 w-3/4 rounded-full" style={{ background: palette.sidebarAccent ?? palette.accent }} />
         <div className="h-1.5 w-full rounded-full bg-white/25" />
         <div className="h-1.5 w-full rounded-full bg-white/25" />
         <div className="h-1.5 w-2/3 rounded-full bg-white/25" />
@@ -517,14 +519,14 @@ function ThemePicture({ palette }: { palette: ThemePalette }) {
 }
 
 function AppearanceSection() {
-  const { theme, mode, manual, chooseTheme } = useTheme()
-  const choice = manual ? theme : 'system'
+  const { mode, choice, chooseTheme } = useTheme()
   const options = [
     { value: 'system' as const, label: 'System', hint: 'Matches your device', icon: Monitor },
     { value: 'light' as const, label: 'Light', hint: 'Always light', icon: Sun },
     { value: 'dark' as const, label: 'Dark', hint: 'Always dark', icon: Moon },
     { value: 'black' as const, label: 'Black', hint: 'Pure black, easy on OLED screens', icon: MoonStar },
     { value: 'neon' as const, label: 'Neon', hint: 'Dark with neon green', icon: Zap },
+    { value: 'christmas' as const, label: 'Christmas', hint: 'Santa red and pine green, with snow and a reindeer', icon: TreePine },
   ]
 
   return (

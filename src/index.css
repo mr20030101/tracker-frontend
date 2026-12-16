@@ -293,6 +293,134 @@ main h1 {
   border-right: 1px solid #39ff1426;
 }
 
+/* Christmas: deep pine green, Santa-red buttons and sidebar, gold links, snow-white text, a
+   candy-cane stripe along the top, light snowfall and a reindeer galloping past now and then. */
+:root[data-theme][data-palette='christmas'] {
+  --color-white: #11241a;
+  --color-gray-50: #0b1a12;
+  --color-gray-100: #17301f;
+  --color-gray-200: #1f3a28;
+  --color-gray-300: #2e4c37;
+  --color-gray-400: #86a08e;
+  --color-gray-500: #a3b8a8;
+  --color-gray-600: #c3d2c6;
+  --color-gray-700: #dbe6dd;
+  --color-gray-800: #ebf2ec;
+  --color-gray-900: #f7f3ea;
+
+  --color-sky-100: #3a2f12;
+  --color-sky-600: #f2c14e;
+  --color-sky-700: #f6d06e;
+  --color-sky-800: #f9e09c;
+
+  --color-night: #08140d;
+  --color-night-2: #17301f;
+  --color-ink: #f3ead8;
+  --color-ink-foreground: #0b1a12;
+
+  --color-accent: #d63a30;
+  --color-accent-foreground: #fff8f0;
+  --color-accent-bg: #d63a30;
+  --color-accent-hover: #e04a40;
+  --color-accent-on-bg: #fff8f0;
+  --color-accent-text: #f4776b;
+  --color-status-neutral-bg: #17301f;
+  --color-status-neutral-text: #c3d2c6;
+
+  --card-edge: #d63a3033;
+  --shadow-card: 0 1px 2px #00000040, 0 12px 24px -12px #000000a6;
+  --app-glow: #d63a3040;
+}
+
+/* The sidebar in Santa red. Its current-page pill is snow white with red text, so it shows on the red. */
+:root[data-palette='christmas'] .nav-dark {
+  --color-white: #a31f1d;
+  --color-gray-50: #b02a26;
+  --color-gray-100: #bd3530;
+  --color-gray-200: #c8433c;
+  --color-gray-300: #d4554d;
+  --color-gray-400: #f0c9c4;
+  --color-gray-500: #f6dcd8;
+  --color-accent: #fbf8f2;
+  --color-accent-foreground: #a31f1d;
+  --color-accent-hover: #ffffff;
+  box-shadow: 0 0 0 3px #f7f3ea33;
+}
+
+/* A candy-cane stripe across the top of the signed-in app. */
+:root[data-palette='christmas'] .app-shell::before {
+  content: '';
+  flex-shrink: 0;
+  height: 5px;
+  background: repeating-linear-gradient(-45deg, #d63a30 0 10px, #fbf8f2 10px 20px);
+}
+
+/* Snow drifting down behind the page (z-index -1 keeps it under every card, and clicks go through). */
+:root[data-palette='christmas'] body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image:
+    radial-gradient(2px 2px at 20px 30px, #ffffffb3, transparent),
+    radial-gradient(2px 2px at 140px 90px, #ffffff99, transparent),
+    radial-gradient(3px 3px at 80px 160px, #ffffff80, transparent),
+    radial-gradient(2px 2px at 190px 210px, #ffffffa6, transparent),
+    radial-gradient(1.5px 1.5px at 60px 250px, #ffffff8c, transparent),
+    radial-gradient(3px 3px at 230px 40px, #ffffff66, transparent);
+  background-size: 260px 280px;
+  animation: christmas-snow 24s linear infinite;
+}
+
+@keyframes christmas-snow {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: 60px 280px;
+  }
+}
+
+/* A reindeer gallops across the top of the screen for about 10 seconds every 45 (its legs and nose
+   animate inside the SVG). Clicks go through it, and it passes under menus and dialogs (z-50 and up). */
+:root[data-palette='christmas'] body::after {
+  content: '';
+  position: fixed;
+  top: 14%;
+  left: 0;
+  z-index: 45;
+  width: 110px;
+  height: 88px;
+  pointer-events: none;
+  background: url('/images/christmas/reindeer.svg') no-repeat center / contain;
+  transform: translate3d(-150px, 0, 0);
+  animation: reindeer-run 45s linear 3s infinite;
+}
+
+@keyframes reindeer-run {
+  0% {
+    transform: translate3d(-150px, 24px, 0) rotate(-4deg);
+  }
+  11% {
+    transform: translate3d(calc(50vw - 55px), -16px, 0) rotate(0deg);
+  }
+  22%,
+  100% {
+    transform: translate3d(calc(100vw + 40px), 18px, 0) rotate(4deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-palette='christmas'] body::before {
+    animation: none;
+  }
+
+  :root[data-palette='christmas'] body::after {
+    display: none;
+  }
+}
+
 @keyframes heartbeat {
   0%,
   100% {
