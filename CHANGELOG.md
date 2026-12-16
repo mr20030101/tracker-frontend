@@ -14,6 +14,12 @@ each stretch of work by the date it shipped.
 
 ## Unreleased
 
+## 14.3.1 — 2026-12-16
+
+### Changed
+
+- **The Christmas theme no longer has the galloping reindeer.** The red sidebar, candy-cane stripe and snowfall stay.
+
 ## 14.3.0 — 2026-12-16
 
 ### Added
