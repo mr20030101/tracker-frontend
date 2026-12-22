@@ -6,6 +6,7 @@
 // google_form_error) with the service role.
 // Kept free of Vercel and browser APIs so it can be tested with a fake fetch (hence the .js imports).
 
+import { redirectError } from './googleFormRedirect.js'
 import { serverSupabaseConfig, signedInCaller, type ServerSupabaseEnv } from './serverAuth.js'
 
 export const GOOGLE_FORM_RESPONSE_URL =
@@ -137,6 +138,9 @@ export async function handleSendAttendanceToGoogleForm(request: Request, env: Go
     })
     // A refused answer (wrong option text, a missing required answer, the form closed) comes back as an error status.
     if (formResponse.status >= 400) error = `The Google Form refused it (${formResponse.status}).`
+    // A redirect isn't a refusal, but the answer wasn't saved either.
+    else error = redirectError(formResponse)
+    if (error) console.error(`api/attendance-google-form: entry ${entry.id} not saved by the form: ${error}`)
   } catch (err) {
     console.error('api/attendance-google-form: posting failed:', err)
     error = "The Google Form couldn't be reached."
