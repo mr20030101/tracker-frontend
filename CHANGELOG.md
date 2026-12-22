@@ -14,6 +14,12 @@ each stretch of work by the date it shipped.
 
 ## Unreleased
 
+## 14.3.4 — 2026-12-22
+
+### Fixed
+
+- Your chosen theme shows straight away again when a page loads, instead of the default colours for a moment first.
+
 ## 14.3.3 — 2026-12-22
 
 ### Fixed
