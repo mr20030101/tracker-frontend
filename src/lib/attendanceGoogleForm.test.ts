@@ -100,6 +100,26 @@ describe('handleSendAttendanceToGoogleForm', () => {
     expect(patchBody(fetchImpl).google_form_sent_at).toBeUndefined()
   })
 
+  it('posts through the relay when it is on, and records a relay failure so it can be retried', async () => {
+    const relayed = (relay: Response) => {
+      const base = fakeFetch()
+      return vi.fn(async (input: string | URL | Request, init?: RequestInit) =>
+        String(input).endsWith('/functions/v1/google-form-relay') ? relay.clone() : base(input, init),
+      ) as unknown as ReturnType<typeof fakeFetch>
+    }
+    const on = { ...ENV, GOOGLE_FORM_RELAY: 'on' }
+
+    const sent = relayed(Response.json({ status: 200, location: null, body: 'ok' }))
+    expect((await handleSendAttendanceToGoogleForm(request(), on, sent)).status).toBe(200)
+    expect(sent.mock.calls.some(([url]) => String(url) === GOOGLE_FORM_RESPONSE_URL)).toBe(false)
+    expect(patchBody(sent).google_form_sent_at).toBeTruthy()
+
+    const missing = relayed(Response.json({ message: 'Requested function was not found' }, { status: 404 }))
+    expect((await handleSendAttendanceToGoogleForm(request(), on, missing)).status).toBe(502)
+    expect(patchBody(missing).google_form_error).toBe('The Google Form relay failed (404): Requested function was not found')
+    expect(patchBody(missing).google_form_sent_at).toBeUndefined()
+  })
+
   it("doesn't count a redirect from Google as sent: the answer wasn't saved", async () => {
     const base = fakeFetch()
     const fetchImpl = vi.fn(async (input: string | URL | Request, init?: RequestInit) =>
