@@ -14,6 +14,8 @@ each stretch of work by the date it shipped.
 
 ## Unreleased
 
+## 14.3.3 — 2026-12-22
+
 ### Fixed
 
 - Attendance and finished tasks reach the Google Forms again. Google had started treating answers sent from the site's servers as unusual traffic and not saving them; they're now sent from Supabase instead.
