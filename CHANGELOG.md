@@ -14,6 +14,8 @@ each stretch of work by the date it shipped.
 
 ## Unreleased
 
+## 14.3.2 — 2026-12-22
+
 ### Fixed
 
 - Attendance and finished tasks that Google redirected instead of saving (for example to a sign-in or "unusual traffic" page) no longer show as sent to the Google Form. They now show why they weren't saved, and can be retried.
