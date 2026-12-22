@@ -6,7 +6,8 @@
 // Kept free of Vercel and browser APIs so it can be tested with a fake fetch (hence the .js imports).
 
 import { redirectError } from './googleFormRedirect.js'
-import { serverSupabaseConfig, type ServerSupabaseEnv } from './serverAuth.js'
+import { postToGoogleForm, RelayError, type GoogleFormRelayEnv } from './googleFormRelay.js'
+import { serverSupabaseConfig } from './serverAuth.js'
 
 export const BACKUP_FORM_RESPONSE_URL =
   'https://docs.google.com/forms/d/e/1FAIpQLSeDF3s0JAiTkqNy5og8gApRXxko8qJ2Wy413K1AFfAR8Uf1sg/formResponse'
@@ -162,7 +163,7 @@ export function describeRefusal(flagged: { question: string; message: string }[]
     .slice(0, 500)
 }
 
-export interface BackupFormEnv extends ServerSupabaseEnv {
+export interface BackupFormEnv extends GoogleFormRelayEnv {
   /** Shared with the database (app_secrets.task_backup_form_secret); unset turns sending off. */
   TASK_BACKUP_FORM_SECRET?: string
 }
@@ -210,7 +211,7 @@ export async function handleSendTaskToBackupForm(request: Request, env: BackupFo
   }
 
   try {
-    return await send(id, read, headers, url, fetchImpl)
+    return await send(id, read, headers, url, env, fetchImpl)
   } catch (err) {
     console.error('api/task-backup-form:', err)
     return json(500, { message: err instanceof Error ? err.message : 'Sending failed.' })
@@ -222,6 +223,7 @@ async function send(
   read: <T>(path: string) => Promise<T[]>,
   headers: Record<string, string>,
   url: string,
+  env: BackupFormEnv,
   fetchImpl: typeof fetch,
 ): Promise<Response> {
 
@@ -257,12 +259,7 @@ async function send(
     }
     const body = backupFormBody(task, task.cb_email.trim(), team.cts_trainer)
     try {
-      const formResponse = await fetchImpl(BACKUP_FORM_RESPONSE_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Accept-Language': 'en' },
-        body,
-        redirect: 'manual',
-      })
+      const formResponse = await postToGoogleForm(BACKUP_FORM_RESPONSE_URL, body, env, fetchImpl)
       if (formResponse.status === 429) error = 'The Google Form is getting too many answers right now (429). It will be retried.'
       else if (formResponse.status >= 400) {
         const page = await formResponse.text().catch(() => '')
@@ -278,7 +275,7 @@ async function send(
       }
     } catch (err) {
       console.error('api/task-backup-form: posting failed:', err)
-      error = "The Google Form couldn't be reached."
+      error = err instanceof RelayError ? err.message : "The Google Form couldn't be reached."
     }
   }
 

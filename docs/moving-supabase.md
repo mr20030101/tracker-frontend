@@ -33,7 +33,7 @@ The folder holds personal data and password hashes. Keep it private and delete o
 
 ## Then, by hand
 
-- [ ] **Edge functions:** `supabase link --project-ref <new ref>`, then `supabase functions deploy`.
+- [ ] **Edge functions:** `supabase link --project-ref <new ref>`, then `supabase functions deploy`, and `supabase functions deploy google-form-relay --no-verify-jwt` (it checks the caller's service key itself).
 - [ ] **Edge function secrets:** `supabase secrets set …` for `BOT_WEBHOOK_SECRET`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_ANALYTICS_API_TOKEN`, `CLOUDFLARE_TURN_API_TOKEN`, `CLOUDFLARE_TURN_KEY_ID`, `GROQ_API_KEY`, `MAIL_FROM_EMAIL`, `MAIL_FROM_NAME`, `RESEND_API_KEY`, `SITE_URL`, `VOICE_RELAY_LIMIT_GB`.
 - [ ] **Auth settings:**
   - Site URL and redirect URLs.

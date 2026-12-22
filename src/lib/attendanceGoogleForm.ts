@@ -7,7 +7,8 @@
 // Kept free of Vercel and browser APIs so it can be tested with a fake fetch (hence the .js imports).
 
 import { redirectError } from './googleFormRedirect.js'
-import { serverSupabaseConfig, signedInCaller, type ServerSupabaseEnv } from './serverAuth.js'
+import { postToGoogleForm, RelayError, type GoogleFormRelayEnv } from './googleFormRelay.js'
+import { serverSupabaseConfig, signedInCaller } from './serverAuth.js'
 
 export const GOOGLE_FORM_RESPONSE_URL =
   'https://docs.google.com/forms/d/e/1FAIpQLSdItgT4AYcL14m0A3t5Rx7nGaySxDe64J1VZtInYD0ukepAfg/formResponse'
@@ -66,7 +67,7 @@ const json = (status: number, body: Record<string, unknown>) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
 const refuse = (status: number, message: string) => json(status, { message })
 
-export interface GoogleFormEnv extends ServerSupabaseEnv {
+export interface GoogleFormEnv extends GoogleFormRelayEnv {
   /** "on" to send attendance to the Google Form. Anything else (or unset) leaves it off, e.g. while testing. */
   ATTENDANCE_GOOGLE_FORM?: string
 }
@@ -130,12 +131,7 @@ export async function handleSendAttendanceToGoogleForm(request: Request, env: Go
 
   let error: string | null = null
   try {
-    const formResponse = await fetchImpl(GOOGLE_FORM_RESPONSE_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: googleFormBody(entry, entry.person.email),
-      redirect: 'manual',
-    })
+    const formResponse = await postToGoogleForm(GOOGLE_FORM_RESPONSE_URL, googleFormBody(entry, entry.person.email), env, fetchImpl)
     // A refused answer (wrong option text, a missing required answer, the form closed) comes back as an error status.
     if (formResponse.status >= 400) error = `The Google Form refused it (${formResponse.status}).`
     // A redirect isn't a refusal, but the answer wasn't saved either.
@@ -143,7 +139,7 @@ export async function handleSendAttendanceToGoogleForm(request: Request, env: Go
     if (error) console.error(`api/attendance-google-form: entry ${entry.id} not saved by the form: ${error}`)
   } catch (err) {
     console.error('api/attendance-google-form: posting failed:', err)
-    error = "The Google Form couldn't be reached."
+    error = err instanceof RelayError ? err.message : "The Google Form couldn't be reached."
   }
 
   await fetchImpl(`${url}/rest/v1/attendance?id=eq.${entry.id}`, {

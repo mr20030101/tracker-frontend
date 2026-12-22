@@ -10,3 +10,7 @@ compatibility_date = "2026-11-01"
 [vars]
 # Send each saved attendance entry to the team's Google Form (src/lib/attendanceGoogleForm.ts).
 ATTENDANCE_GOOGLE_FORM = "on"
+# Post Google Form answers through the google-form-relay edge function (src/lib/googleFormRelay.ts):
+# Google sends posts from Cloudflare's servers to its "unusual traffic" check instead of saving them.
+# Deploy the function before turning this on.
+GOOGLE_FORM_RELAY = "on"
