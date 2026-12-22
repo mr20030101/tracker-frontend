@@ -5,6 +5,7 @@
 // posted to the form the way the form's own page would, and the result recorded on the task.
 // Kept free of Vercel and browser APIs so it can be tested with a fake fetch (hence the .js imports).
 
+import { redirectError } from './googleFormRedirect.js'
 import { serverSupabaseConfig, type ServerSupabaseEnv } from './serverAuth.js'
 
 export const BACKUP_FORM_RESPONSE_URL =
@@ -270,6 +271,10 @@ async function send(
           (await refusalReason(body, fetchImpl)) ??
           `The Google Form refused it (${formResponse.status}).`
         console.error(`api/task-backup-form: task ${task.id} refused (${formResponse.status}): ${error}`)
+      } else {
+        // A redirect isn't a refusal, but the answer wasn't saved either; the retry job tries it again.
+        error = redirectError(formResponse)
+        if (error) console.error(`api/task-backup-form: task ${task.id} not saved by the form: ${error}`)
       }
     } catch (err) {
       console.error('api/task-backup-form: posting failed:', err)

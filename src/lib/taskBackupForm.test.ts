@@ -216,6 +216,18 @@ describe('handleSendTaskToBackupForm', () => {
     expect(patchBody(fetchImpl).backup_form_sent_at).toBeUndefined()
   })
 
+  it("doesn't count a redirect from Google as sent: the answer wasn't saved", async () => {
+    const base = fakeFetch()
+    const fetchImpl = vi.fn(async (input: string | URL | Request, init?: RequestInit) =>
+      String(input) === BACKUP_FORM_RESPONSE_URL
+        ? new Response(null, { status: 302, headers: { location: 'https://accounts.google.com/ServiceLogin?continue=x' } })
+        : base(input, init),
+    ) as unknown as ReturnType<typeof fakeFetch>
+    expect((await handleSendTaskToBackupForm(request(), ENV, fetchImpl)).status).toBe(502)
+    expect(patchBody(fetchImpl).backup_form_error).toBe('Google sent it to accounts.google.com/ServiceLogin instead of saving it (302).')
+    expect(patchBody(fetchImpl).backup_form_sent_at).toBeUndefined()
+  })
+
   it('says which answer the form refused: a trainer not in its list', async () => {
     const fetchImpl = fakeFetch({ formStatus: 400, trainer: 'garcia, ina' })
     await handleSendTaskToBackupForm(request(), ENV, fetchImpl)

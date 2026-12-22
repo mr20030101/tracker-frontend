@@ -100,6 +100,18 @@ describe('handleSendAttendanceToGoogleForm', () => {
     expect(patchBody(fetchImpl).google_form_sent_at).toBeUndefined()
   })
 
+  it("doesn't count a redirect from Google as sent: the answer wasn't saved", async () => {
+    const base = fakeFetch()
+    const fetchImpl = vi.fn(async (input: string | URL | Request, init?: RequestInit) =>
+      String(input) === GOOGLE_FORM_RESPONSE_URL
+        ? new Response(null, { status: 302, headers: { location: 'https://www.google.com/sorry/index?continue=x' } })
+        : base(input, init),
+    ) as unknown as ReturnType<typeof fakeFetch>
+    expect((await handleSendAttendanceToGoogleForm(request(), ENV, fetchImpl)).status).toBe(502)
+    expect(patchBody(fetchImpl).google_form_error).toBe('Google sent it to www.google.com/sorry/index instead of saving it (302).')
+    expect(patchBody(fetchImpl).google_form_sent_at).toBeUndefined()
+  })
+
   it("won't send an entry the caller can't see", async () => {
     const fetchImpl = fakeFetch({ visible: false })
     expect((await handleSendAttendanceToGoogleForm(request(), ENV, fetchImpl)).status).toBe(404)
